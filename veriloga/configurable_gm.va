@@ -1,11 +1,11 @@
-// Transconductance (Gm / OTA) macromodel.
-// Iout = GM_S * (V(inp) - V(inn)); load Rout||Cout externally in the netlist.
+// Transconductance (Gm / OTA) macromodel with optional saturation, DC bias,
+// and internal Rout||Cout for current-mode front-ends.
 
 `include "constants.vams"
 `include "disciplines.vams"
 
 (* compact_module *)
-(* instance_parameter_list = {GM_S, ROUT_OHM, COUT_F} *)
+(* instance_parameter_list = {GM_S, ROUT_OHM, COUT_F, IMAX_A, IBIAS_A, INCLUDE_PARASITICS, NOISE_SEED} *)
 module configurable_gm(inp, inn, iout, vdd, vss);
 
     input inp, inn, vdd, vss;
@@ -16,10 +16,28 @@ module configurable_gm(inp, inn, iout, vdd, vss);
     parameter real GM_S = 1.0e-3;
     parameter real ROUT_OHM = 1.0e6;
     parameter real COUT_F = 500.0e-15;
+    parameter real IMAX_A = 0.0;
+    parameter real IBIAS_A = 0.0;
+    parameter integer INCLUDE_PARASITICS = 0 from [0:1];
     parameter integer NOISE_SEED = 1;
 
+    real v_diff, i_gm;
+
     analog begin
-        I(iout) <+ GM_S * V(inp, inn);
+        v_diff = V(inp, inn);
+        if (IMAX_A > 0.0) begin
+            i_gm = IMAX_A * tanh((GM_S * v_diff) / IMAX_A);
+        end else begin
+            i_gm = GM_S * v_diff;
+        end
+        // Note: positive I(iout, vss) sinks from iout to vss; negative sources into iout.
+        I(iout) <+ IBIAS_A + i_gm;
+        if (INCLUDE_PARASITICS != 0) begin
+            if (ROUT_OHM > 0.0)
+                I(iout) <+ V(iout) / ROUT_OHM;
+            if (COUT_F > 0.0)
+                I(iout) <+ COUT_F * ddt(V(iout));
+        end
     end
 
 endmodule
