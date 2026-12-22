@@ -251,7 +251,7 @@ def plot_cmrr(
     ax_cmrr.semilogx(
         f,
         cmrr_result["cmrr_db"],
-        color=LINE_COLORS["cmrr"],
+        color=LINE_COLORS["gain"],
         linewidth=LINEWIDTH_SECONDARY,
     )
     ax_cmrr.set_ylabel("CMRR (dB)", fontsize=13)

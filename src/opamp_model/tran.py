@@ -634,7 +634,7 @@ def plot_thd_spectrum(
     ax.semilogy(
         freqs_hz[1:],
         spectrum[1:],
-        color=LINE_COLORS["psrr"],
+        color=LINE_COLORS["gain"],
         linewidth=LINEWIDTH_SECONDARY,
         label="With noise" if vout_clean_v is not None else None,
     )

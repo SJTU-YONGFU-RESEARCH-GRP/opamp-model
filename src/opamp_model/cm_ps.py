@@ -114,7 +114,7 @@ def plot_psrr(
     ax.semilogx(
         psrr_result["frequency_hz"],
         psrr_result["psrr_db"],
-        color=LINE_COLORS["psrr"],
+        color=LINE_COLORS["gain"],
         linewidth=LINEWIDTH_MAIN,
     )
     ax.set_ylabel("PSRR (dB)", fontsize=13)
