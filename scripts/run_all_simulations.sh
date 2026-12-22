@@ -56,6 +56,8 @@ done
 
 if [[ -x "${ROOT_DIR}/.venv/bin/python" ]]; then
     PYTHON="${ROOT_DIR}/.venv/bin/python"
+elif command -v python3.12 >/dev/null 2>&1; then
+    PYTHON="python3.12"
 else
     PYTHON="python3"
 fi
