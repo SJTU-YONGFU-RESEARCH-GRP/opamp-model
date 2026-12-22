@@ -32,9 +32,9 @@
 
 (* instance_parameter_list = {
     A0_DB, GBW_HZ, FP2_HZ, FP3_HZ, FZ_HZ,
-    CMRR_DB, CMRR_POLE_HZ, PSRR_DB, PSRR_POLE_HZ,
-    RIN_OHM, CIN_F, ROUT_OHM, COUT_F,
-    VOS_V, IB_A, IQ_A,
+    CMRR_DB, CMRR_POLE_HZ, PSRR_DB, PSRR_POLE_HZ, PSRR_MINUS_DB, PSRR_MINUS_POLE_HZ,
+    RIN_OHM, CIN_F, RCM_OHM, CCM_F, ROUT_OHM, COUT_F,
+    VOS_V, IB_A, IOS_A, IQ_A,
     SR_V_PER_S, VOH_DROP_V, VOL_DROP_V,
     THD_A2, THD_A3,
     EN_WHITE_V_PER_SQRT_HZ, EN_FLICKER_1HZ_V_PER_SQRT_HZ, EN_FLICKER_EF,
@@ -62,14 +62,19 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     parameter real CMRR_POLE_HZ = 0.0;
     parameter real PSRR_DB = 80.0;
     parameter real PSRR_POLE_HZ = 100.0;
+    parameter real PSRR_MINUS_DB = 0.0;
+    parameter real PSRR_MINUS_POLE_HZ = 0.0;
     parameter real RIN_OHM = 1.0e12;
     parameter real CIN_F = 1.0e-12;
+    parameter real RCM_OHM = 0.0;
+    parameter real CCM_F = 0.0;
     parameter real ROUT_OHM = 100.0;
     parameter real COUT_F = 2.0e-12;
 
     // P1: DC precision, current noise, large-signal slew & output swing
     parameter real VOS_V = 0.0;
     parameter real IB_A = 0.0;
+    parameter real IOS_A = 0.0;
     parameter real IQ_A = 0.0;
     parameter real SR_V_PER_S = 0.0;
     parameter real VOH_DROP_V = 0.0;
@@ -98,8 +103,9 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     real a0_linear;
     real cmrr_linear;
     real psrr_linear;
-    real wp, wp2, wp3, wz, wp_cmrr, wp_psrr, wp_hf;
-    real v_diff, v_cm, v_ps, v_raw, v_out_eff;
+    real psrr_m_linear;
+    real wp, wp2, wp3, wz, wp_cmrr, wp_psrr, wp_psrr_m, wp_hf;
+    real v_diff, v_cm, v_ps, v_ps_m, v_raw, v_out_eff;
     real v_hi, v_lo, v_mid, v_half;
     real x_norm;
     real gm_sr, v_sat_sr, i_gm_sr;
@@ -111,6 +117,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     real cm_numer[0:1], cm_denom[0:1];
     real cm_z_numer[0:1], cm_z_denom[0:1];
     real ps_numer[0:1], ps_denom[0:1];
+    real psm_numer[0:1], psm_denom[0:1];
 
     analog begin
         a0_linear = pow(10.0, A0_DB / 20.0);
@@ -122,6 +129,9 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         psrr_linear = pow(10.0, PSRR_DB / 20.0);
         if (psrr_linear < 1.0)
             psrr_linear = 1.0;
+        psrr_m_linear = (PSRR_MINUS_DB > 0.0) ? pow(10.0, PSRR_MINUS_DB / 20.0) : 1.0e30;
+        if (psrr_m_linear < 1.0)
+            psrr_m_linear = 1.0;
 
         wp = 2.0 * `M_PI * GBW_HZ / a0_linear;
         wp2 = (FP2_HZ > 0.0) ? (2.0 * `M_PI * FP2_HZ) : 1.0e30;
@@ -129,6 +139,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         wz = (FZ_HZ > 0.0) ? (2.0 * `M_PI * FZ_HZ) : 1.0e30;
         wp_cmrr = (CMRR_POLE_HZ > 0.0) ? (2.0 * `M_PI * CMRR_POLE_HZ) : 1.0e30;
         wp_psrr = (PSRR_POLE_HZ > 0.0) ? (2.0 * `M_PI * PSRR_POLE_HZ) : 1.0e30;
+        wp_psrr_m = (PSRR_MINUS_POLE_HZ > 0.0) ? (2.0 * `M_PI * PSRR_MINUS_POLE_HZ) : 1.0e30;
         // High-frequency clamp pole (1 GHz) keeps zero terms strictly proper in Spectre laplace_nd.
         wp_hf = 2.0 * `M_PI * 1.0e9;
 
@@ -167,12 +178,15 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         cm_z_denom[0] = wp_hf;
         cm_z_denom[1] = 1.0;
 
-        // PSRR path: H_ps(s) = (1/psrr_linear) * (1 + s/wp_psrr) / (1 + s/wp_hf)
-        // so PSRR(f) = 1/|H_ps| rolls off at -20 dB/dec above PSRR_POLE_HZ.
+        // PSRR path (+PSRR on vdd, -PSRR on vss): proper zeros + 1 GHz clamp.
         ps_numer[0] = wp_hf / psrr_linear;
         ps_numer[1] = (wp_hf / psrr_linear) / wp_psrr;
         ps_denom[0] = wp_hf;
         ps_denom[1] = 1.0;
+        psm_numer[0] = wp_hf / psrr_m_linear;
+        psm_numer[1] = (wp_hf / psrr_m_linear) / wp_psrr_m;
+        psm_denom[0] = wp_hf;
+        psm_denom[1] = 1.0;
 
         // P0: Direct ground-referenced input-referred voltage noise (0 V DC)
         if (ENABLE_NOISE != 0.0) begin
@@ -204,10 +218,11 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         v_cm = laplace_nd(v_cm, fp3_numer, fp3_denom);
         v_cm = laplace_nd(v_cm, fz_numer, fz_denom);
 
-        // Supply feedthrough path
+        // Supply feedthrough paths (+PSRR from vdd, -PSRR from vss)
         v_ps = laplace_nd(V(vdd), ps_numer, ps_denom);
+        v_ps_m = laplace_nd(V(vss), psm_numer, psm_denom);
 
-        v_raw = v_diff + v_cm + v_ps;
+        v_raw = v_diff + v_cm + v_ps + v_ps_m;
         v_out_eff = v_raw;
 
         // P1: Anti-windup dominant-pole gm-C slew stage (active when SR_V_PER_S > 0).
@@ -220,7 +235,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
                 v_sat_sr = 1.0e-6;
             i_gm_sr = 1.0e-9 * SR_V_PER_S * tanh((V(inp) - V(inn) + VOS_V + V(n_noi)) / v_sat_sr);
             I(n_dom) <+ -i_gm_sr + V(n_dom) * (1.0e-9 * wp) + 1.0e-9 * ddt(V(n_dom));
-            v_out_eff = V(n_dom) + v_cm + v_ps;
+            v_out_eff = V(n_dom) + v_cm + v_ps + v_ps_m;
         end else begin
             I(n_dom) <+ V(n_dom);
             v_out_eff = v_raw;
@@ -245,16 +260,26 @@ module configurable_opamp(inp, inn, out, vdd, vss);
 
         V(out) <+ v_out_eff;
 
-        // Input impedance
+        // Differential input impedance (ZID)
         if (RIN_OHM > 0.0)
             I(inp, inn) <+ V(inp, inn) / RIN_OHM;
         if (CIN_F > 0.0)
             I(inp, inn) <+ CIN_F * ddt(V(inp, inn));
 
-        // P1: DC input bias current (disabled when IB_A=0)
-        if (IB_A != 0.0) begin
-            I(inp, vss) <+ IB_A;
-            I(inn, vss) <+ IB_A;
+        // Common-mode input impedance (ZIC, ground-referenced for 0 A DC offset)
+        if (RCM_OHM > 0.0) begin
+            I(inp) <+ V(inp) / RCM_OHM;
+            I(inn) <+ V(inn) / RCM_OHM;
+        end
+        if (CCM_F > 0.0) begin
+            I(inp) <+ CCM_F * ddt(V(inp));
+            I(inn) <+ CCM_F * ddt(V(inn));
+        end
+
+        // P1: DC input bias current + differential input offset current (IOS_A)
+        if (IB_A != 0.0 || IOS_A != 0.0) begin
+            I(inp, vss) <+ IB_A + 0.5 * IOS_A;
+            I(inn, vss) <+ IB_A - 0.5 * IOS_A;
         end
 
         // P1: Input-referred current noise (disabled when ENABLE_NOISE=0)
