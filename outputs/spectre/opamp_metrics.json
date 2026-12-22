@@ -1,0 +1,260 @@
+{
+  "engine": "spectre",
+  "config": {
+    "a0_db": 80.0,
+    "gbw_hz": 10000000.0,
+    "cmrr_db": 90.0,
+    "psrr_db": 80.0,
+    "rin_ohm": 1000000000000.0,
+    "cin_f": 1e-12,
+    "rout_ohm": 100.0,
+    "cout_f": 2e-12,
+    "loop_beta": 1.0,
+    "slew_pos_vps": 10000000.0,
+    "slew_neg_vps": -10000000.0
+  },
+  "ac": {
+    "a0_db": {
+      "value": 80.00013299194543,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gbw_hz": {
+      "value": 10000177.72346033,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572043867724,
+      "unit": "deg",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "peak_db": {
+      "value": 0.009573888477035553,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "peak_freq_hz": {
+      "value": 1000000.0000000041,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    }
+  },
+  "stb": {
+    "a0_db": {
+      "value": 80.00013299194543,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gbw_hz": {
+      "value": 10000177.72346033,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572043867724,
+      "unit": "deg",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    }
+  },
+  "impedance": {
+    "zin_ohm": {
+      "value": 157176725477.58987,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "rin_ohm": {
+      "value": 1000000000000.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cin_f": {
+      "value": 1e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "rout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cout_f": {
+      "value": 2e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    }
+  },
+  "cmrr_psrr": {
+    "cmrr_db": {
+      "value": 90.00013733488808,
+      "unit": "dB",
+      "status": "reported",
+      "source": "cmrr_bench"
+    },
+    "psrr_db": {
+      "value": 79.99956572723137,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psrr"
+    },
+    "acm_db": {
+      "value": -10.000004342942647,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "psrr_vs_f": {
+      "value": 79.99956572723137,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psrr"
+    }
+  },
+  "noise": {
+    "en_white_v_per_sqrt_hz": {
+      "value": 5e-09,
+      "unit": "V/sqrt(Hz)",
+      "status": "param",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_1hz_v_per_sqrt_hz": {
+      "value": 5e-08,
+      "unit": "V/sqrt(Hz)",
+      "status": "param",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_corner_hz": {
+      "value": 100.0,
+      "unit": "Hz",
+      "status": "param",
+      "source": "OpampNoiseConfig"
+    },
+    "en_in_spot_1khz_v_per_sqrt_hz": {
+      "value": 5.244044240850758e-09,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "spectre_noise_merge"
+    },
+    "en_out_spot_1khz_v_per_sqrt_hz": {
+      "value": 3.7080992435478325e-05,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "spectre_noise_merge"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.002388477756317852,
+      "unit": "V",
+      "status": "reported",
+      "source": "spectre_noise_merge"
+    }
+  },
+  "large_signal": {
+    "slew_pos_vps": {
+      "value": 9999999.999999978,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "slew_neg_vps": {
+      "value": -9470418.309277184,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "thd_db": {
+      "value": -46.051241303007785,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "hd2_db": {
+      "value": -46.07101410550199,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "hd3_db": {
+      "value": -70.36819512933832,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    }
+  },
+  "tia": {
+    "zt_dc_ohm": {
+      "value": 99999.04959475719,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "zt_dc_db": {
+      "value": 99.99991744845721,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "bandwidth_hz": {
+      "value": 1097.4791887755493,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    }
+  },
+  "gm": {
+    "gm_s": {
+      "value": 0.001,
+      "unit": "S",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "rout_ohm": {
+      "value": 1000000.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gain_db": {
+      "value": 59.99999999995714,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "bandwidth_hz": {
+      "value": 317566.2986285746,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    }
+  }
+}
