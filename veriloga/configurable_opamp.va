@@ -34,8 +34,11 @@
     A0_DB, GBW_HZ, FP2_HZ, FP3_HZ, FZ_HZ,
     CMRR_DB, CMRR_POLE_HZ, PSRR_DB, PSRR_POLE_HZ, PSRR_MINUS_DB, PSRR_MINUS_POLE_HZ,
     RIN_OHM, CIN_F, RCM_OHM, CCM_F, ROUT_OHM, COUT_F,
-    VOS_V, IB_A, IOS_A, IQ_A,
-    SR_V_PER_S, VOH_DROP_V, VOL_DROP_V,
+    VOS_V, VOS_TC_V_PER_C, IB_A, IOS_A, IQ_A,
+    SR_V_PER_S, SR_TC_PER_C, ISC_A, ISC_TC_PER_C,
+    VOH_DROP_V, VOL_DROP_V,
+    ENABLE_INTERNAL_ROUT, ENABLE_TEMP_DRIFT, TNOM_C,
+    CMRR_TC_DB_PER_C, PSRR_TC_DB_PER_C,
     THD_A2, THD_A3,
     EN_WHITE_V_PER_SQRT_HZ, EN_FLICKER_1HZ_V_PER_SQRT_HZ, EN_FLICKER_EF,
     IN_WHITE_A_PER_SQRT_HZ, IN_FLICKER_1HZ_A_PER_SQRT_HZ, IN_FLICKER_EF,
@@ -51,6 +54,8 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     electrical n_noi;
     // Internal dominant-pole state node for anti-windup slew-limited path (when SR_V_PER_S > 0).
     electrical n_dom;
+    // Internal output node used when ENABLE_INTERNAL_ROUT > 0 (for series ROUT + ISC clamp).
+    electrical n_int;
 
     // Small-signal AC parameters
     parameter real A0_DB = 80.0;
@@ -73,12 +78,21 @@ module configurable_opamp(inp, inn, out, vdd, vss);
 
     // P1: DC precision, current noise, large-signal slew & output swing
     parameter real VOS_V = 0.0;
+    parameter real VOS_TC_V_PER_C = 0.0;
     parameter real IB_A = 0.0;
     parameter real IOS_A = 0.0;
     parameter real IQ_A = 0.0;
     parameter real SR_V_PER_S = 0.0;
+    parameter real SR_TC_PER_C = 0.0;
+    parameter real ISC_A = 0.0;
+    parameter real ISC_TC_PER_C = 0.0;
     parameter real VOH_DROP_V = 0.0;
     parameter real VOL_DROP_V = 0.0;
+    parameter real ENABLE_INTERNAL_ROUT = 0.0;
+    parameter real ENABLE_TEMP_DRIFT = 0.0;
+    parameter real TNOM_C = 25.0;
+    parameter real CMRR_TC_DB_PER_C = 0.0;
+    parameter real PSRR_TC_DB_PER_C = 0.0;
 
     // P2: Weak harmonic distortion coefficients (disabled when 0)
     parameter real THD_A2 = 0.0;
@@ -109,6 +123,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     real v_hi, v_lo, v_mid, v_half;
     real x_norm;
     real gm_sr, v_sat_sr, i_gm_sr;
+    real temp_c, dt_c, vos_eff, sr_eff, isc_eff, cmrr_db_eff, psrr_db_eff, i_out_raw;
     real en_w_pwr, en_f_pwr, in_w_pwr, in_f_pwr;
     real numer[0:1], denom[0:1];
     real fp2_numer[0:1], fp2_denom[0:1];
@@ -120,13 +135,21 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     real psm_numer[0:1], psm_denom[0:1];
 
     analog begin
+        temp_c = $temperature - 273.15;
+        dt_c = (ENABLE_TEMP_DRIFT != 0.0) ? (temp_c - TNOM_C) : 0.0;
+        vos_eff = VOS_V + VOS_TC_V_PER_C * dt_c;
+        sr_eff = (SR_V_PER_S > 0.0) ? (SR_V_PER_S * max(1.0 + SR_TC_PER_C * dt_c, 0.1)) : 0.0;
+        isc_eff = (ISC_A > 0.0) ? (ISC_A * max(1.0 + ISC_TC_PER_C * dt_c, 0.1)) : 0.0;
+        cmrr_db_eff = CMRR_DB + CMRR_TC_DB_PER_C * dt_c;
+        psrr_db_eff = PSRR_DB + PSRR_TC_DB_PER_C * dt_c;
+
         a0_linear = pow(10.0, A0_DB / 20.0);
         if (a0_linear < 1.0)
             a0_linear = 1.0;
-        cmrr_linear = pow(10.0, CMRR_DB / 20.0);
+        cmrr_linear = pow(10.0, cmrr_db_eff / 20.0);
         if (cmrr_linear < 1.0)
             cmrr_linear = 1.0;
-        psrr_linear = pow(10.0, PSRR_DB / 20.0);
+        psrr_linear = pow(10.0, psrr_db_eff / 20.0);
         if (psrr_linear < 1.0)
             psrr_linear = 1.0;
         psrr_m_linear = (PSRR_MINUS_DB > 0.0) ? pow(10.0, PSRR_MINUS_DB / 20.0) : 1.0e30;
@@ -206,7 +229,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
 
         // Differential open-loop chain (pass branch potentials directly into laplace_nd;
         // always unconditional to satisfy Spectre VACOMP-1840).
-        v_diff = laplace_nd(V(inp) - V(inn) + VOS_V + V(n_noi), numer, denom);
+        v_diff = laplace_nd(V(inp) - V(inn) + vos_eff + V(n_noi), numer, denom);
         v_diff = laplace_nd(v_diff, fp2_numer, fp2_denom);
         v_diff = laplace_nd(v_diff, fp3_numer, fp3_denom);
         v_diff = laplace_nd(v_diff, fz_numer, fz_denom);
@@ -230,10 +253,10 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         //   Imax = C_dom * SR, Vsat = SR / (2*pi*GBW) -> exact small-signal GBW, exact large-signal SR, zero windup.
         if (SR_V_PER_S > 0.0) begin
             gm_sr = 2.0 * `M_PI * GBW_HZ;
-            v_sat_sr = SR_V_PER_S / gm_sr;
+            v_sat_sr = sr_eff / gm_sr;
             if (v_sat_sr < 1.0e-6)
                 v_sat_sr = 1.0e-6;
-            i_gm_sr = 1.0e-9 * SR_V_PER_S * tanh((V(inp) - V(inn) + VOS_V + V(n_noi)) / v_sat_sr);
+            i_gm_sr = 1.0e-9 * sr_eff * tanh((V(inp) - V(inn) + vos_eff + V(n_noi)) / v_sat_sr);
             I(n_dom) <+ -i_gm_sr + V(n_dom) * (1.0e-9 * wp) + 1.0e-9 * ddt(V(n_dom));
             v_out_eff = V(n_dom) + v_cm + v_ps + v_ps_m;
         end else begin
@@ -258,7 +281,18 @@ module configurable_opamp(inp, inn, out, vdd, vss);
                 v_out_eff = v_mid + v_half * tanh((v_out_eff - v_mid) / v_half);
         end
 
-        V(out) <+ v_out_eff;
+        // Optional internal series ROUT_OHM and smooth tanh ISC short-circuit current clamp.
+        if (ENABLE_INTERNAL_ROUT != 0.0 && ROUT_OHM > 0.0) begin
+            V(n_int) <+ v_out_eff;
+            i_out_raw = V(n_int, out) / ROUT_OHM;
+            if (isc_eff > 0.0)
+                I(n_int, out) <+ isc_eff * tanh(i_out_raw / isc_eff);
+            else
+                I(n_int, out) <+ i_out_raw;
+        end else begin
+            V(n_int) <+ 0.0;
+            V(out) <+ v_out_eff;
+        end
 
         // Differential input impedance (ZID)
         if (RIN_OHM > 0.0)
