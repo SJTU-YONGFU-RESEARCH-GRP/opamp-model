@@ -1,6 +1,6 @@
 [project]
 name = "opamp-model"
-version = "0.1.0"
+version = "0.3.0"
 description = "Configurable op-amp, TIA, and Gm behavioral models with Python and Verilog-A"
 requires-python = ">=3.10"
 dependencies = [

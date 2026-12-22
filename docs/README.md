@@ -1,5 +1,10 @@
 # opamp-model documentation
 
+[![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-green?logo=creativecommons&logoColor=white)](https://creativecommons.org/licenses/by/4.0/)
+[![Docs](https://img.shields.io/badge/docs-reference-blue)](#documents)
+[![Macromodel](https://img.shields.io/badge/opamp-P0%2FP1%2FP2%20enhanced-2ea44f)](#verilog-a-macromodel-enhancements-configurable_opampva)
+[![Reference](https://img.shields.io/badge/flicker%20noise-NEWCAS%202021-informational)](Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf)
+
 Index for the **opamp-model** package (voltage op-amp, TIA, and Gm macromodels; multi-engine benches; reporting).
 
 ## Documents
@@ -43,6 +48,14 @@ See [MODEL.md — Noise](MODEL.md#noise).
 ### Legacy parameter note
 
 The pre-paper pair `en_flicker_at_1hz_v_per_sqrt_hz` + `en_flicker_corner_hz` (scale-factor form) remains supported as aliases during migration. New benches and `golden_metrics.yaml` prefer **`en_flicker_1hz`** (true density at 1 Hz) and **`en_flicker_ef`** (exponent `EF`).
+
+## Verilog-A macromodel enhancements (`configurable_opamp.va`)
+
+`veriloga/configurable_opamp.va` includes P0/P1/P2 enhancements while remaining backward compatible (new parameters default to `0.0`):
+
+- **P0:** Ground-referenced internal voltage noise node (`n_noi`) fixes dual-supply DC shift and `RIN_OHM^2` flicker scaling.
+- **P1:** Optional 3rd pole (`FP3_HZ`), DC precision (`VOS_V`, `IB_A`), input-referred current noise (`IN_WHITE_A_PER_SQRT_HZ`, `IN_FLICKER_1HZ_A_PER_SQRT_HZ`, `IN_FLICKER_EF`), anti-windup slew-rate limiting (`SR_V_PER_S` via `n_dom`), and soft rail clamping (`VOH_DROP_V`, `VOL_DROP_V`).
+- **P2:** Frequency-dependent CMRR pole (`CMRR_POLE_HZ`), quiescent supply current (`IQ_A`), and weak polynomial harmonic distortion (`THD_A2`, `THD_A3`).
 
 ## Still hybrid / python-only
 
