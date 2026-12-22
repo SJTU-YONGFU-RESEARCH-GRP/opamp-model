@@ -1,0 +1,51 @@
+* TIA closed-loop AC — ngspice one-pole macromodel + Rf||Cf feedback.
+*
+* Transimpedance Zt = V(out) with IIN AC magnitude 1 A (output voltage in ohms).
+* Matches Python tia.py / configurable_tia.va (current-input inverting TIA).
+
+.param rf_ohm=100000
+.param cf_f=1e-13
+.param cs_f=0
+.param a0_db=80.0
+.param gbw_hz=10000000
+.param rin_ohm=1e+12
+.param cin_f=1e-12
+.param cshunt_f=1e-12
+.param rout_ohm=100
+.param cout_f=2e-12
+.param a0_linear=10000
+.param wp_rad_s=6283.18530718
+.param rlp_ohm=159154943.092
+.param clp_f=1e-12
+.param f_start=1
+.param f_stop=100000000
+.param dec=10
+
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VCM inp 0 DC 0.9
+
+IIN iin 0 DC 0 AC 1
+RINJ inn iin 1
+
+RINN inn 0 {rin_ohm}
+CINN inn 0 {cshunt_f}
+
+RF out inn {rf_ohm}
+CF out inn {cf_f}
+
+Eaux n1 0 inp inn {a0_linear}
+Rlp n1 n2 {rlp_ohm}
+Clp n2 0 {clp_f}
+Eout out 0 n2 0 1
+ROUT out 0 {rout_ohm}
+COUT out 0 {cout_f}
+
+.ac dec {dec} {f_start} {f_stop}
+.control
+run
+set wr_singlescale
+wrdata tia_zt.raw frequency vdb(out) vp(out)
+.endc
+
+.end

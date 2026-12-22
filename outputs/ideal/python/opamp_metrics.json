@@ -1,0 +1,260 @@
+{
+  "engine": "python",
+  "config": {
+    "a0_db": 80.0,
+    "gbw_hz": 10000000.0,
+    "cmrr_db": 90.0,
+    "psrr_db": 80.0,
+    "rin_ohm": 1000000000000.0,
+    "cin_f": 1e-12,
+    "rout_ohm": 100.0,
+    "cout_f": 2e-12,
+    "loop_beta": 1.0,
+    "slew_pos_vps": 10000000.0,
+    "slew_neg_vps": -10000000.0
+  },
+  "ac": {
+    "a0_db": {
+      "value": 79.99999565705735,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gbw_hz": {
+      "value": 9999999.955338944,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572957796443,
+      "unit": "deg",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "peak_db": {
+      "value": 0.009559102686722554,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "peak_freq_hz": {
+      "value": 1000000.0,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
+  },
+  "stb": {
+    "a0_db": {
+      "value": 79.99999565705735,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gbw_hz": {
+      "value": 9999999.955338944,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572957796443,
+      "unit": "deg",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
+  },
+  "impedance": {
+    "zin_ohm": {
+      "value": 157176725477.58987,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "rin_ohm": {
+      "value": 1000000000000.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cin_f": {
+      "value": 1e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "rout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cout_f": {
+      "value": 2e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    }
+  },
+  "cmrr_psrr": {
+    "cmrr_db": {
+      "value": 90.0,
+      "unit": "dB",
+      "status": "reported",
+      "source": "macromodel"
+    },
+    "psrr_db": {
+      "value": 80.00043427276863,
+      "unit": "dB",
+      "status": "reported",
+      "source": "psrr_macromodel"
+    },
+    "acm_db": {
+      "value": -10.000004342942646,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "psrr_vs_f": {
+      "value": 80.00043427276863,
+      "unit": "dB",
+      "status": "reported",
+      "source": "psrr_macromodel"
+    }
+  },
+  "noise": {
+    "en_white_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_1hz_v_per_sqrt_hz": {
+      "value": null,
+      "unit": "V/sqrt(Hz)",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_corner_hz": {
+      "value": null,
+      "unit": "Hz",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.0,
+      "unit": "V",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "en_in_spot_1khz_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "en_out_spot_1khz_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
+  },
+  "large_signal": {
+    "slew_pos_vps": {
+      "value": 48645598.66945112,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "slew_neg_vps": {
+      "value": -18901396.743137132,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "thd_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "python_macromodel"
+    },
+    "hd2_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "python_macromodel"
+    },
+    "hd3_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "python_macromodel"
+    }
+  },
+  "tia": {
+    "zt_dc_ohm": {
+      "value": 99990.0009989058,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zt_dc_db": {
+      "value": 99.99913145437638,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "bandwidth_hz": {
+      "value": 5542313.946138642,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
+  },
+  "gm": {
+    "gm_s": {
+      "value": 0.001,
+      "unit": "S",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "rout_ohm": {
+      "value": 1000000.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gain_db": {
+      "value": 59.99999999995714,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "bandwidth_hz": {
+      "value": 317566.2986285744,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
+  }
+}

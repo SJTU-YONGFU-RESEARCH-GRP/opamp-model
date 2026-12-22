@@ -37,6 +37,7 @@ From a single parameter set you can run AC/STB, noise, CMRR/PSRR, slew, and THD 
 - [Documentation](#documentation)
 - [Development](#development)
 - [Independence](#independence)
+- [Citation](#citation)
 - [License](#license)
 
 ## Features
@@ -390,6 +391,20 @@ This package is self-contained: it must not import or reference legacy `adc-mode
 ```
 
 Implementation: [`tests/test_independence.py`](tests/test_independence.py), [`src/opamp_model/independence.py`](src/opamp_model/independence.py).
+
+## Citation
+
+If you use `opamp-model` or its flicker-noise macromodel in your research, please cite our NEWCAS 2021 paper ([PDF](docs/Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf)):
+
+```bibtex
+@inproceedings{zhou2021flicker,
+  author    = {Zhou, Ting and Gao, Zhuo and Huang, Jiajie and Lu, Yewangqing and Chen, Mingyi and Li, Yongfu},
+  title     = {Flicker Noise Analysis on Chopper Amplifier},
+  booktitle = {2021 19th IEEE International New Circuits and Systems Conference (NEWCAS)},
+  year      = {2021},
+  doi       = {10.1109/NEWCAS50681.2021.9462742},
+}
+```
 
 ## License
 

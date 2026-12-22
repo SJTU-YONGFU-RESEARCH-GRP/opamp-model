@@ -1,0 +1,29 @@
+* Open-loop THD — memoryless polynomial (Python tran.py parity).
+*
+*   Vout = a0*vd + a2*vd^2 + a3*vd^3,  vd = V(inp) - V(inn)
+*
+* Run via: python scripts/run_thd.py --simulator ngspice
+
+.param vcm=0.9
+.param amp=0.001
+.param freq=1000
+.param a0=10000
+.param a2=0
+.param a3=0
+.param tstop=0.02
+.param tstep=1e-06
+
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VCM inn 0 DC {vcm}
+VSIN inp 0 SIN({vcm} {amp} {freq} 0 0 0)
+Bout out 0 V = { {a0}*(V(inp)-V(inn)) + {a2}*pow(V(inp)-V(inn),2) + {a3}*pow(V(inp)-V(inn),3) }
+ROUT out 0 100
+
+.tran {tstep} {tstop}
+.control
+run
+wrdata thd_waveform.raw time v(out)
+.endc
+
+.end

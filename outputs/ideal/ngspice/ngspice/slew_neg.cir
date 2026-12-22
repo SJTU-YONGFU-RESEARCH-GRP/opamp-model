@@ -1,0 +1,31 @@
+* Unity-gain follower slew — ngspice behavioral macromodel (Python tran.py parity).
+*
+*   dVout/dt = clip(2*pi*GBW*(Vin - Vout), slew_neg, slew_pos)
+* Realized with a limited current source into a 1 F integrating capacitor.
+*
+* Run via: python scripts/run_slew.py --simulator ngspice
+
+.param vcm=0.9
+.param step_v=-0.8
+.param gbw_hz=10000000
+.param slew_pos=1e+18
+.param slew_neg=-1e+18
+.param vsw_high=1
+.param vsw_low=-1
+.param tstop=2e-06
+.param tstep=1e-09
+.param gm=62831853.0718
+
+VIN vin 0 PULSE({vcm} {vcm+step_v} 0 1p 1p {tstop} {tstop})
+Bs 0 n I = { min(max( {gm}*(V(vin)-V(n)), {slew_neg}), {slew_pos}) }
+Cn n 0 1 IC={vcm}
+Eout out 0 n 0 1
+Rout out 0 100
+
+.tran {tstep} {tstop} uic
+.control
+run
+wrdata slew_neg.raw time v(out)
+.endc
+
+.end

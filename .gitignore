@@ -7,6 +7,10 @@ __pycache__/
 dist/
 build/
 
-outputs/
+outputs/**/logs/
+outputs/**/*.nutascii
+outputs/**/*.raw
+outputs/**/*.wrdata
+outputs/**/*.csv
 *.ahdlSimDB/
 status

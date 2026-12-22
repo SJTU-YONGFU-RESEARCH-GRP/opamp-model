@@ -1,0 +1,260 @@
+{
+  "engine": "ngspice",
+  "config": {
+    "a0_db": 80.0,
+    "gbw_hz": 10000000.0,
+    "cmrr_db": 90.0,
+    "psrr_db": 80.0,
+    "rin_ohm": 1000000000000.0,
+    "cin_f": 1e-12,
+    "rout_ohm": 100.0,
+    "cout_f": 2e-12,
+    "loop_beta": 1.0,
+    "slew_pos_vps": 10000000.0,
+    "slew_neg_vps": -10000000.0
+  },
+  "ac": {
+    "a0_db": {
+      "value": 79.9999957,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gbw_hz": {
+      "value": 9999999.955333028,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572939434463,
+      "unit": "deg",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "peak_db": {
+      "value": -0.0015844708234347138,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "peak_freq_hz": {
+      "value": 501187.234,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    }
+  },
+  "stb": {
+    "a0_db": {
+      "value": 79.9999957,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gbw_hz": {
+      "value": 9999999.955333028,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "phase_margin_deg": {
+      "value": 90.00572939434463,
+      "unit": "deg",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gain_margin_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    }
+  },
+  "impedance": {
+    "zin_ohm": {
+      "value": 157176725477.58987,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "rin_ohm": {
+      "value": 1000000000000.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cin_f": {
+      "value": 1e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "rout_ohm": {
+      "value": 100.0,
+      "unit": "ohm",
+      "status": "param",
+      "source": "OpampConfig"
+    },
+    "cout_f": {
+      "value": 2e-12,
+      "unit": "F",
+      "status": "param",
+      "source": "OpampConfig"
+    }
+  },
+  "cmrr_psrr": {
+    "cmrr_db": {
+      "value": 90.0,
+      "unit": "dB",
+      "status": "reported",
+      "source": "cmrr_bench"
+    },
+    "psrr_db": {
+      "value": 80.00043427059433,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_psrr"
+    },
+    "acm_db": {
+      "value": -10.0000043,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "psrr_vs_f": {
+      "value": 80.00043427059433,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_psrr"
+    }
+  },
+  "noise": {
+    "en_white_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_1hz_v_per_sqrt_hz": {
+      "value": null,
+      "unit": "V/sqrt(Hz)",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "en_flicker_corner_hz": {
+      "value": null,
+      "unit": "Hz",
+      "status": "ideal",
+      "source": "OpampNoiseConfig"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.0,
+      "unit": "V",
+      "status": "reported",
+      "source": "ngspice_noise_merge"
+    },
+    "en_in_spot_1khz_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "ngspice_noise_merge"
+    },
+    "en_out_spot_1khz_v_per_sqrt_hz": {
+      "value": 0.0,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "ngspice_noise_merge"
+    }
+  },
+  "large_signal": {
+    "slew_pos_vps": {
+      "value": 47011118.111353695,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "ngspice_tran_wrdata"
+    },
+    "slew_neg_vps": {
+      "value": -18307792.704652347,
+      "unit": "V/s",
+      "status": "reported",
+      "source": "ngspice_tran_wrdata"
+    },
+    "thd_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "ngspice_tran_wrdata"
+    },
+    "hd2_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "ngspice_tran_wrdata"
+    },
+    "hd3_db": {
+      "value": null,
+      "unit": "dB",
+      "status": "ideal",
+      "source": "ngspice_tran_wrdata"
+    }
+  },
+  "tia": {
+    "zt_dc_ohm": {
+      "value": 99990.00152411472,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "zt_dc_db": {
+      "value": 99.9991315,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "bandwidth_hz": {
+      "value": 5542313.93798206,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    }
+  },
+  "gm": {
+    "gm_s": {
+      "value": 0.001,
+      "unit": "S",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "rout_ohm": {
+      "value": 1000000.0,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gain_db": {
+      "value": 60.0,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "bandwidth_hz": {
+      "value": 317566.29896670795,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    }
+  }
+}

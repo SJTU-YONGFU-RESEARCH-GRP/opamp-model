@@ -1,0 +1,300 @@
+// Configurable voltage op-amp — multi-pole differential macromodel (P0/P1/P2 enhanced).
+//
+// Open-loop:
+//   H(s) = A0 / (1 + s/wp) / (1 + s/wp2) / (1 + s/wp3) * (1 + s/wz)
+//   wp = 2*pi*GBW_HZ/A0_LINEAR; wp2 = 2*pi*FP2_HZ; wp3 = 2*pi*FP3_HZ; wz = 2*pi*FZ_HZ
+//   When FP2_HZ=0, FP3_HZ=0, FZ_HZ=0, those stages are unity bypass.
+// CMRR: ACM(s) = (A0/CMRR_LINEAR) / (1 + s/wp_cmrr)  [plus optional pole CMRR_POLE_HZ]
+// PSRR: H_ps(s) = (1/PSRR_LINEAR) / (1 + s/wp_psrr)
+//
+// P0 fixes:
+// - Direct ground-referenced voltage noise on n_noi (eliminates vss DC shift / -1 GV blowup
+//   under dual supply and fixes the RIN_OHM^2 flicker scaling bug).
+//
+// P1 enhancements:
+// - Optional 3rd pole FP3_HZ for accurate high-frequency phase/magnitude roll-off
+// - DC precision: VOS_V (input offset voltage), IB_A (input bias current into inp/inn)
+// - Input current noise: IN_WHITE_A_PER_SQRT_HZ, IN_FLICKER_1HZ_A_PER_SQRT_HZ, IN_FLICKER_EF
+// - Optional slew rate limiting (SR_V_PER_S) and soft rail clamping (VOH_DROP_V, VOL_DROP_V)
+//
+// P2 enhancements:
+// - Frequency-dependent CMRR pole (CMRR_POLE_HZ)
+// - Quiescent supply current draw (IQ_A) from vdd to vss
+// - Optional weak polynomial nonlinearity (THD_A2, THD_A3) on normalized output
+//
+// Spectre notes:
+// - laplace_nd coeffs must be refreshed each analog evaluation (not only initial_step).
+// - Pass branch potentials directly into laplace_nd (not via intermediate reals).
+// - All P1/P2 nonlinear/DC additions default to 0.0 (disabled) for full backward compatibility.
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+(* instance_parameter_list = {
+    A0_DB, GBW_HZ, FP2_HZ, FP3_HZ, FZ_HZ,
+    CMRR_DB, CMRR_POLE_HZ, PSRR_DB, PSRR_POLE_HZ, PSRR_MINUS_DB, PSRR_MINUS_POLE_HZ,
+    RIN_OHM, CIN_F, RCM_OHM, CCM_F, ROUT_OHM, COUT_F,
+    VOS_V, IB_A, IOS_A, IQ_A,
+    SR_V_PER_S, VOH_DROP_V, VOL_DROP_V,
+    THD_A2, THD_A3,
+    EN_WHITE_V_PER_SQRT_HZ, EN_FLICKER_1HZ_V_PER_SQRT_HZ, EN_FLICKER_EF,
+    IN_WHITE_A_PER_SQRT_HZ, IN_FLICKER_1HZ_A_PER_SQRT_HZ, IN_FLICKER_EF,
+    KF, AF, BIAS_CURRENT_A, ENABLE_NOISE
+} *)
+module configurable_opamp(inp, inn, out, vdd, vss);
+
+    input inp, inn, vdd, vss;
+    electrical inp, inn, vdd, vss;
+    output out;
+    electrical out;
+    // Ground-referenced internal node for input-referred voltage noise (0 V DC).
+    electrical n_noi;
+    // Internal dominant-pole state node for anti-windup slew-limited path (when SR_V_PER_S > 0).
+    electrical n_dom;
+
+    // Small-signal AC parameters
+    parameter real A0_DB = 80.0;
+    parameter real GBW_HZ = 10.0e6;
+    parameter real FP2_HZ = 0.0;
+    parameter real FP3_HZ = 0.0;
+    parameter real FZ_HZ = 0.0;
+    parameter real CMRR_DB = 90.0;
+    parameter real CMRR_POLE_HZ = 0.0;
+    parameter real PSRR_DB = 80.0;
+    parameter real PSRR_POLE_HZ = 100.0;
+    parameter real PSRR_MINUS_DB = 0.0;
+    parameter real PSRR_MINUS_POLE_HZ = 0.0;
+    parameter real RIN_OHM = 1.0e12;
+    parameter real CIN_F = 1.0e-12;
+    parameter real RCM_OHM = 0.0;
+    parameter real CCM_F = 0.0;
+    parameter real ROUT_OHM = 100.0;
+    parameter real COUT_F = 2.0e-12;
+
+    // P1: DC precision, current noise, large-signal slew & output swing
+    parameter real VOS_V = 0.0;
+    parameter real IB_A = 0.0;
+    parameter real IOS_A = 0.0;
+    parameter real IQ_A = 0.0;
+    parameter real SR_V_PER_S = 0.0;
+    parameter real VOH_DROP_V = 0.0;
+    parameter real VOL_DROP_V = 0.0;
+
+    // P2: Weak harmonic distortion coefficients (disabled when 0)
+    parameter real THD_A2 = 0.0;
+    parameter real THD_A3 = 0.0;
+
+    // Input-referred voltage noise
+    parameter real EN_WHITE_V_PER_SQRT_HZ = 0.0;
+    parameter real EN_FLICKER_1HZ_V_PER_SQRT_HZ = 0.0;
+    parameter real EN_FLICKER_EF = 1.0;
+
+    // P1: Input-referred current noise
+    parameter real IN_WHITE_A_PER_SQRT_HZ = 0.0;
+    parameter real IN_FLICKER_1HZ_A_PER_SQRT_HZ = 0.0;
+    parameter real IN_FLICKER_EF = 1.0;
+
+    // Legacy flicker parameters (kept for backward compatibility)
+    parameter real KF = 0.0;
+    parameter real AF = 1.0;
+    parameter real BIAS_CURRENT_A = 1.0e-6;
+    parameter real ENABLE_NOISE = 0.0;
+
+    real a0_linear;
+    real cmrr_linear;
+    real psrr_linear;
+    real psrr_m_linear;
+    real wp, wp2, wp3, wz, wp_cmrr, wp_psrr, wp_psrr_m, wp_hf;
+    real v_diff, v_cm, v_ps, v_ps_m, v_raw, v_out_eff;
+    real v_hi, v_lo, v_mid, v_half;
+    real x_norm;
+    real gm_sr, v_sat_sr, i_gm_sr;
+    real en_w_pwr, en_f_pwr, in_w_pwr, in_f_pwr;
+    real numer[0:1], denom[0:1];
+    real fp2_numer[0:1], fp2_denom[0:1];
+    real fp3_numer[0:1], fp3_denom[0:1];
+    real fz_numer[0:1], fz_denom[0:1];
+    real cm_numer[0:1], cm_denom[0:1];
+    real cm_z_numer[0:1], cm_z_denom[0:1];
+    real ps_numer[0:1], ps_denom[0:1];
+    real psm_numer[0:1], psm_denom[0:1];
+
+    analog begin
+        a0_linear = pow(10.0, A0_DB / 20.0);
+        if (a0_linear < 1.0)
+            a0_linear = 1.0;
+        cmrr_linear = pow(10.0, CMRR_DB / 20.0);
+        if (cmrr_linear < 1.0)
+            cmrr_linear = 1.0;
+        psrr_linear = pow(10.0, PSRR_DB / 20.0);
+        if (psrr_linear < 1.0)
+            psrr_linear = 1.0;
+        psrr_m_linear = (PSRR_MINUS_DB > 0.0) ? pow(10.0, PSRR_MINUS_DB / 20.0) : 1.0e30;
+        if (psrr_m_linear < 1.0)
+            psrr_m_linear = 1.0;
+
+        wp = 2.0 * `M_PI * GBW_HZ / a0_linear;
+        wp2 = (FP2_HZ > 0.0) ? (2.0 * `M_PI * FP2_HZ) : 1.0e30;
+        wp3 = (FP3_HZ > 0.0) ? (2.0 * `M_PI * FP3_HZ) : 1.0e30;
+        wz = (FZ_HZ > 0.0) ? (2.0 * `M_PI * FZ_HZ) : 1.0e30;
+        wp_cmrr = (CMRR_POLE_HZ > 0.0) ? (2.0 * `M_PI * CMRR_POLE_HZ) : 1.0e30;
+        wp_psrr = (PSRR_POLE_HZ > 0.0) ? (2.0 * `M_PI * PSRR_POLE_HZ) : 1.0e30;
+        wp_psrr_m = (PSRR_MINUS_POLE_HZ > 0.0) ? (2.0 * `M_PI * PSRR_MINUS_POLE_HZ) : 1.0e30;
+        // High-frequency clamp pole (1 GHz) keeps zero terms strictly proper in Spectre laplace_nd.
+        wp_hf = 2.0 * `M_PI * 1.0e9;
+
+        // Dominant pole: H(s) = (a0*wp) / (s + wp)
+        numer[0] = a0_linear * wp;
+        numer[1] = 0.0;
+        denom[0] = wp;
+        denom[1] = 1.0;
+
+        // Second pole
+        fp2_numer[0] = wp2;
+        fp2_numer[1] = 0.0;
+        fp2_denom[0] = wp2;
+        fp2_denom[1] = 1.0;
+
+        // Third pole (P1)
+        fp3_numer[0] = wp3;
+        fp3_numer[1] = 0.0;
+        fp3_denom[0] = wp3;
+        fp3_denom[1] = 1.0;
+
+        // Optional zero
+        fz_numer[0] = wz;
+        fz_numer[1] = 1.0;
+        fz_denom[0] = wz;
+        fz_denom[1] = 0.0;
+
+        // Common-mode path: ACM(s) = (Aol(s)/cmrr_linear) * (1 + s/wp_cmrr) / (1 + s/wp_hf)
+        // so CMRR(f) = |Aol/Acm| = cmrr_linear / |1 + s/wp_cmrr| rolls off at -20 dB/dec above CMRR_POLE_HZ.
+        cm_numer[0] = numer[0] / cmrr_linear;
+        cm_numer[1] = 0.0;
+        cm_denom[0] = wp;
+        cm_denom[1] = 1.0;
+        cm_z_numer[0] = wp_hf;
+        cm_z_numer[1] = wp_hf / wp_cmrr;
+        cm_z_denom[0] = wp_hf;
+        cm_z_denom[1] = 1.0;
+
+        // PSRR path (+PSRR on vdd, -PSRR on vss): proper zeros + 1 GHz clamp.
+        ps_numer[0] = wp_hf / psrr_linear;
+        ps_numer[1] = (wp_hf / psrr_linear) / wp_psrr;
+        ps_denom[0] = wp_hf;
+        ps_denom[1] = 1.0;
+        psm_numer[0] = wp_hf / psrr_m_linear;
+        psm_numer[1] = (wp_hf / psrr_m_linear) / wp_psrr_m;
+        psm_denom[0] = wp_hf;
+        psm_denom[1] = 1.0;
+
+        // P0: Direct ground-referenced input-referred voltage noise (0 V DC)
+        if (ENABLE_NOISE != 0.0) begin
+            en_w_pwr = EN_WHITE_V_PER_SQRT_HZ * EN_WHITE_V_PER_SQRT_HZ;
+            if (EN_FLICKER_1HZ_V_PER_SQRT_HZ > 0.0) begin
+                en_f_pwr = EN_FLICKER_1HZ_V_PER_SQRT_HZ * EN_FLICKER_1HZ_V_PER_SQRT_HZ;
+            end else if (KF > 0.0 && abs(BIAS_CURRENT_A) > 0.0) begin
+                en_f_pwr = KF * pow(abs(BIAS_CURRENT_A), AF);
+            end else begin
+                en_f_pwr = 0.0;
+            end
+            V(n_noi) <+ white_noise(en_w_pwr, "en_white")
+                      + flicker_noise(en_f_pwr, EN_FLICKER_EF, "en_flicker");
+        end else begin
+            V(n_noi) <+ 0.0;
+        end
+
+        // Differential open-loop chain (pass branch potentials directly into laplace_nd;
+        // always unconditional to satisfy Spectre VACOMP-1840).
+        v_diff = laplace_nd(V(inp) - V(inn) + VOS_V + V(n_noi), numer, denom);
+        v_diff = laplace_nd(v_diff, fp2_numer, fp2_denom);
+        v_diff = laplace_nd(v_diff, fp3_numer, fp3_denom);
+        v_diff = laplace_nd(v_diff, fz_numer, fz_denom);
+
+        // Common-mode path
+        v_cm = laplace_nd(0.5 * (V(inp) + V(inn)), cm_numer, cm_denom);
+        v_cm = laplace_nd(v_cm, cm_z_numer, cm_z_denom);
+        v_cm = laplace_nd(v_cm, fp2_numer, fp2_denom);
+        v_cm = laplace_nd(v_cm, fp3_numer, fp3_denom);
+        v_cm = laplace_nd(v_cm, fz_numer, fz_denom);
+
+        // Supply feedthrough paths (+PSRR from vdd, -PSRR from vss)
+        v_ps = laplace_nd(V(vdd), ps_numer, ps_denom);
+        v_ps_m = laplace_nd(V(vss), psm_numer, psm_denom);
+
+        v_raw = v_diff + v_cm + v_ps + v_ps_m;
+        v_out_eff = v_raw;
+
+        // P1: Anti-windup dominant-pole gm-C slew stage (active when SR_V_PER_S > 0).
+        // Scaled to C_dom = 1 nF (mA-scale currents for clean Spectre Newton convergence):
+        //   Imax = C_dom * SR, Vsat = SR / (2*pi*GBW) -> exact small-signal GBW, exact large-signal SR, zero windup.
+        if (SR_V_PER_S > 0.0) begin
+            gm_sr = 2.0 * `M_PI * GBW_HZ;
+            v_sat_sr = SR_V_PER_S / gm_sr;
+            if (v_sat_sr < 1.0e-6)
+                v_sat_sr = 1.0e-6;
+            i_gm_sr = 1.0e-9 * SR_V_PER_S * tanh((V(inp) - V(inn) + VOS_V + V(n_noi)) / v_sat_sr);
+            I(n_dom) <+ -i_gm_sr + V(n_dom) * (1.0e-9 * wp) + 1.0e-9 * ddt(V(n_dom));
+            v_out_eff = V(n_dom) + v_cm + v_ps + v_ps_m;
+        end else begin
+            I(n_dom) <+ V(n_dom);
+            v_out_eff = v_raw;
+        end
+
+        // P2: Optional weak polynomial distortion (disabled when THD_A2=THD_A3=0)
+        if ((THD_A2 != 0.0 || THD_A3 != 0.0) && (V(vdd) > V(vss))) begin
+            v_half = 0.5 * (V(vdd) - V(vss));
+            x_norm = v_out_eff / v_half;
+            v_out_eff = v_out_eff + v_half * (THD_A2 * x_norm * x_norm + THD_A3 * x_norm * x_norm * x_norm);
+        end
+
+        // P1: Optional soft output swing clamping (disabled when VOH_DROP_V=VOL_DROP_V=0)
+        if ((VOH_DROP_V > 0.0 || VOL_DROP_V > 0.0) && (V(vdd) > V(vss))) begin
+            v_hi = V(vdd) - VOH_DROP_V;
+            v_lo = V(vss) + VOL_DROP_V;
+            v_mid = 0.5 * (v_hi + v_lo);
+            v_half = 0.5 * (v_hi - v_lo);
+            if (v_half > 1.0e-6)
+                v_out_eff = v_mid + v_half * tanh((v_out_eff - v_mid) / v_half);
+        end
+
+        V(out) <+ v_out_eff;
+
+        // Differential input impedance (ZID)
+        if (RIN_OHM > 0.0)
+            I(inp, inn) <+ V(inp, inn) / RIN_OHM;
+        if (CIN_F > 0.0)
+            I(inp, inn) <+ CIN_F * ddt(V(inp, inn));
+
+        // Common-mode input impedance (ZIC, ground-referenced for 0 A DC offset)
+        if (RCM_OHM > 0.0) begin
+            I(inp) <+ V(inp) / RCM_OHM;
+            I(inn) <+ V(inn) / RCM_OHM;
+        end
+        if (CCM_F > 0.0) begin
+            I(inp) <+ CCM_F * ddt(V(inp));
+            I(inn) <+ CCM_F * ddt(V(inn));
+        end
+
+        // P1: DC input bias current + differential input offset current (IOS_A)
+        if (IB_A != 0.0 || IOS_A != 0.0) begin
+            I(inp, vss) <+ IB_A + 0.5 * IOS_A;
+            I(inn, vss) <+ IB_A - 0.5 * IOS_A;
+        end
+
+        // P1: Input-referred current noise (disabled when ENABLE_NOISE=0)
+        if (ENABLE_NOISE != 0.0 && (IN_WHITE_A_PER_SQRT_HZ > 0.0 || IN_FLICKER_1HZ_A_PER_SQRT_HZ > 0.0)) begin
+            in_w_pwr = IN_WHITE_A_PER_SQRT_HZ * IN_WHITE_A_PER_SQRT_HZ;
+            in_f_pwr = IN_FLICKER_1HZ_A_PER_SQRT_HZ * IN_FLICKER_1HZ_A_PER_SQRT_HZ;
+            I(inp, vss) <+ white_noise(in_w_pwr, "in_white_p")
+                         + flicker_noise(in_f_pwr, IN_FLICKER_EF, "in_flicker_p");
+            I(inn, vss) <+ white_noise(in_w_pwr, "in_white_n")
+                         + flicker_noise(in_f_pwr, IN_FLICKER_EF, "in_flicker_n");
+        end
+
+        // P2: Quiescent supply current (disabled when IQ_A=0)
+        if (IQ_A > 0.0)
+            I(vdd, vss) <+ IQ_A;
+    end
+
+endmodule
