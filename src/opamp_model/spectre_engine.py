@@ -643,15 +643,28 @@ def simulate_noise_spectre(
         cfg.sweep.f_stop_hz,
         cfg.sweep.points_per_decade,
     )
-    spectrum, _ = merge_engine_noise_spectrum(
-        cfg,
-        noise,
-        frequency_hz=frequency_hz,
-        gain_db=ac["gain_db"],
-        ac_frequency_hz=ac["frequency_hz"],
-        native_onoise=native["noise_v_per_sqrt_hz"],
-        native_frequency_hz=native["frequency_hz"],
-    )
+    # configurable_opamp.va already models white + flicker noise natively;
+    # avoid double-counting flicker via merge_engine_noise_spectrum.
+    native_f = np.asarray(native["frequency_hz"], dtype=np.float64)
+    native_n = np.asarray(native["noise_v_per_sqrt_hz"], dtype=np.float64)
+    if len(native_f) >= 2 and np.all(np.isfinite(native_n)) and np.max(native_n) > 0.0:
+        spectrum = np.exp(
+            np.interp(
+                np.log(np.maximum(frequency_hz, 1.0e-30)),
+                np.log(np.maximum(native_f, 1.0e-30)),
+                np.log(np.maximum(native_n, 1.0e-30)),
+            )
+        ).astype(np.float64)
+    else:
+        spectrum, _ = merge_engine_noise_spectrum(
+            cfg,
+            noise,
+            frequency_hz=frequency_hz,
+            gain_db=ac["gain_db"],
+            ac_frequency_hz=ac["frequency_hz"],
+            native_onoise=native["noise_v_per_sqrt_hz"],
+            native_frequency_hz=native["frequency_hz"],
+        )
     _ = artifacts
     metrics = extract_noise_metrics(cfg, noise, frequency_hz, spectrum)
     return NoiseSimulationResult(
