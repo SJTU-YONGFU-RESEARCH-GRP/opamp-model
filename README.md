@@ -253,17 +253,29 @@ Additional Python macromodel metrics in `default` mode (`outputs/default/python/
 
 ### Key simulation plots (`default` mode)
 
-#### Open-Loop Bode (`AC`)
+#### Open-Loop Gain (`AC`)
 
-![Open-Loop Bode](outputs/default/python/ac_bode.svg)
+![Open-Loop Gain](outputs/default/python/ac_bode.svg)
 
-#### Loop-Gain Bode (`STB`)
+#### Open-Loop Phase (`AC`)
 
-![Loop-Gain Bode](outputs/default/python/stb_bode.svg)
+![Open-Loop Phase](outputs/default/python/ac_bode_phase.svg)
 
-#### CMRR
+#### Loop-Gain Magnitude (`STB`)
 
-![CMRR](outputs/default/python/cmrr.svg)
+![Loop-Gain Magnitude](outputs/default/python/stb_bode.svg)
+
+#### Loop-Gain Phase (`STB`)
+
+![Loop-Gain Phase](outputs/default/python/stb_bode_phase.svg)
+
+#### Common-Mode Gain (`ACM`)
+
+![ACM](outputs/default/python/cmrr.svg)
+
+#### CMRR Rejection
+
+![CMRR](outputs/default/python/cmrr_rejection.svg)
 
 #### PSRR
 
@@ -273,9 +285,13 @@ Additional Python macromodel metrics in `default` mode (`outputs/default/python/
 
 ![Noise Spectrum](outputs/default/python/noise_spectrum.svg)
 
-#### White / Flicker Noise Breakdown
+#### Input-Referred White / Flicker Noise Breakdown
 
-![Noise Breakdown](outputs/default/python/noise_breakdown.svg)
+![Input Noise Breakdown](outputs/default/python/noise_breakdown.svg)
+
+#### Output-Referred White / Flicker Noise Breakdown
+
+![Output Noise Breakdown](outputs/default/python/noise_breakdown_out.svg)
 
 #### Step Response / Slew
 
@@ -285,13 +301,21 @@ Additional Python macromodel metrics in `default` mode (`outputs/default/python/
 
 ![THD Spectrum](outputs/default/python/thd_spectrum.svg)
 
-#### TIA Transimpedance (`Zt`)
+#### TIA Transimpedance Magnitude (`|Zt|`)
 
-![TIA Zt](outputs/default/python/tia_zt.svg)
+![TIA Zt Magnitude](outputs/default/python/tia_zt.svg)
 
-#### Gm Closed-Loop Bode
+#### TIA Transimpedance Phase
 
-![Gm Bode](outputs/default/python/gm_ac_bode.svg)
+![TIA Zt Phase](outputs/default/python/tia_zt_phase.svg)
+
+#### Gm Closed-Loop Gain
+
+![Gm Gain](outputs/default/python/gm_ac_bode.svg)
+
+#### Gm Closed-Loop Phase
+
+![Gm Phase](outputs/default/python/gm_ac_bode_phase.svg)
 
 ## Metrics and outputs
 

@@ -46,37 +46,31 @@ def plot_impedance(
     *,
     title: str = "Input / output impedance",
 ) -> Path:
-    """Plot |Zin| and |Zout| vs frequency and write an SVG."""
+    """Plot |Zin| and |Zout| vs frequency as separate standalone SVGs."""
     apply_rcparams()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     frequency_hz = impedance_frequency_grid(cfg)
     zin_abs = np.abs(zin_diff(cfg, frequency_hz))
     zout_abs = np.abs(zout(cfg, frequency_hz))
 
-    fig, (ax_in, ax_out) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
-    ax_in.semilogx(
-        frequency_hz,
-        zin_abs,
-        color=LINE_COLORS["gain"],
-        linewidth=LINEWIDTH_MAIN,
-        label="|Zin|",
-    )
+    fig, ax_in = plt.subplots(figsize=FIGSIZE)
+    ax_in.semilogx(frequency_hz, zin_abs, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN, label="|Zin|")
+    ax_in.set_xlabel("Frequency (Hz)", fontsize=13)
     ax_in.set_ylabel("|Zin| (Ω)", fontsize=13)
-    ax_in.set_title(title, fontsize=14)
+    ax_in.set_title(f"{title} — |Zin|", fontsize=14)
+    apply_style(ax_in)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
 
-    ax_out.semilogx(
-        frequency_hz,
-        zout_abs,
-        color=LINE_COLORS["phase"],
-        linewidth=LINEWIDTH_SECONDARY,
-        label="|Zout|",
-    )
+    zout_path = output_path.with_name(f"{output_path.stem}_zout{output_path.suffix}")
+    fig, ax_out = plt.subplots(figsize=FIGSIZE)
+    ax_out.semilogx(frequency_hz, zout_abs, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN, label="|Zout|")
     ax_out.set_ylabel("|Zout| (Ω)", fontsize=13)
     ax_out.set_xlabel("Frequency (Hz)", fontsize=13)
-
-    apply_style(ax_in)
+    ax_out.set_title(f"{title} — |Zout|", fontsize=14)
     apply_style(ax_out)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(zout_path, format="svg")
     plt.close(fig)
     return output_path

@@ -158,42 +158,35 @@ def plot_zt(
     title: str = "TIA transimpedance",
     unit: str = "Ω",
 ) -> Path:
-    """Plot ``|Zt|`` and phase vs frequency and write an SVG."""
+    """Plot ``|Zt|`` and phase vs frequency as separate standalone SVGs."""
     apply_rcparams()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     f = result["frequency_hz"]
     metrics = result["metrics"]
-    fig, (ax_mag, ax_phase) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
+    ylabel = f"|Zt| (dB re 1 {unit})"
+    subtitle = f"|Zt|(DC)={metrics['zt_dc_ohm']:.3g} {unit}  BW−3dB={metrics['bandwidth_hz']:.3g} Hz"
 
-    ax_mag.semilogx(
-        f,
-        result["zt_db"],
-        color=LINE_COLORS["gain"],
-        linewidth=LINEWIDTH_MAIN,
-    )
-    ylabel = f"|Zt| (dB re 1 {unit})" if unit == "Ω" else f"|Zt| (dB re 1 {unit})"
+    fig, ax_mag = plt.subplots(figsize=FIGSIZE)
+    ax_mag.semilogx(f, result["zt_db"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_mag.set_xlabel("Frequency (Hz)", fontsize=13)
     ax_mag.set_ylabel(ylabel, fontsize=13)
-    subtitle = (
-        f"|Zt|(DC)={metrics['zt_dc_ohm']:.3g} {unit}  "
-        f"BW−3dB={metrics['bandwidth_hz']:.3g} Hz"
-    )
     ax_mag.set_title(f"{title}\n{subtitle}", fontsize=14)
     if np.isfinite(metrics["bandwidth_hz"]):
         ax_mag.axvline(metrics["bandwidth_hz"], color="#888888", linewidth=1.0, linestyle=":")
         ax_mag.axhline(metrics["zt_dc_db"] - 3.0, color="#888888", linewidth=1.0, linestyle="--")
+    apply_style(ax_mag)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
 
-    ax_phase.semilogx(
-        f,
-        result["zt_phase_deg"],
-        color=LINE_COLORS["phase"],
-        linewidth=LINEWIDTH_MAIN,
-    )
+    phase_path = output_path.with_name(f"{output_path.stem}_phase{output_path.suffix}")
+    fig, ax_phase = plt.subplots(figsize=FIGSIZE)
+    ax_phase.semilogx(f, result["zt_phase_deg"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
     ax_phase.set_ylabel("Phase (deg)", fontsize=13)
     ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
-
-    apply_style(ax_mag)
+    ax_phase.set_title(f"{title} — Phase", fontsize=14)
     apply_style(ax_phase)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(phase_path, format="svg")
     plt.close(fig)
     return output_path

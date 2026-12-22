@@ -231,37 +231,30 @@ def plot_cmrr(
     *,
     title: str = "Common-mode rejection",
 ) -> Path:
-    """Plot ACM and CMRR vs frequency and write an SVG."""
+    """Plot ACM and CMRR vs frequency as separate standalone SVGs."""
     apply_rcparams()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     f = cmrr_result["frequency_hz"]
-    fig, (ax_acm, ax_cmrr) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
 
-    ax_acm.semilogx(
-        f,
-        cmrr_result["acm_db"],
-        color=LINE_COLORS["gain"],
-        linewidth=LINEWIDTH_MAIN,
-    )
+    fig, ax_acm = plt.subplots(figsize=FIGSIZE)
+    ax_acm.semilogx(f, cmrr_result["acm_db"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_acm.set_xlabel("Frequency (Hz)", fontsize=13)
     ax_acm.set_ylabel("ACM (dB)", fontsize=13)
-    ax_acm.set_title(
-        f"{title}\nCMRR(DC)={cmrr_result['cmrr_dc_db']:.1f} dB",
-        fontsize=14,
-    )
+    ax_acm.set_title(f"{title}\nCMRR(DC)={cmrr_result['cmrr_dc_db']:.1f} dB", fontsize=14)
+    apply_style(ax_acm)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
 
-    ax_cmrr.semilogx(
-        f,
-        cmrr_result["cmrr_db"],
-        color=LINE_COLORS["gain"],
-        linewidth=LINEWIDTH_SECONDARY,
-    )
+    cmrr_path = output_path.with_name(f"{output_path.stem}_rejection{output_path.suffix}")
+    fig, ax_cmrr = plt.subplots(figsize=FIGSIZE)
+    ax_cmrr.semilogx(f, cmrr_result["cmrr_db"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
     ax_cmrr.set_ylabel("CMRR (dB)", fontsize=13)
     ax_cmrr.set_xlabel("Frequency (Hz)", fontsize=13)
-
-    apply_style(ax_acm)
+    ax_cmrr.set_title(f"{title} — Rejection", fontsize=14)
     apply_style(ax_cmrr)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(cmrr_path, format="svg")
     plt.close(fig)
     return output_path
 
@@ -275,24 +268,15 @@ def plot_bode(
     title: str = "Open-loop Bode",
     metrics: AcMetrics | None = None,
 ) -> Path:
-    """Write a two-panel Bode SVG."""
+    """Write standalone gain and phase Bode SVGs."""
     apply_rcparams()
-    fig, (ax_gain, ax_phase) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    fig, ax_gain = plt.subplots(figsize=FIGSIZE)
     ax_gain.semilogx(frequency_hz, gain_db, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_gain.set_xlabel("Frequency (Hz)", fontsize=13)
     ax_gain.set_ylabel("Gain (dB)", fontsize=13)
     ax_gain.axhline(0.0, color="#888888", linewidth=1.0, linestyle="--")
-
-    ax_phase.semilogx(
-        frequency_hz,
-        phase_deg,
-        color=LINE_COLORS["phase"],
-        linewidth=LINEWIDTH_SECONDARY,
-    )
-    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
-    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
-    ax_phase.axhline(-180.0, color="#888888", linewidth=1.0, linestyle="--")
-
     if metrics is not None and np.isfinite(metrics["gbw_hz"]):
         ax_gain.axvline(metrics["gbw_hz"], color="#888888", linewidth=1.0, linestyle=":")
         subtitle = (
@@ -303,12 +287,21 @@ def plot_bode(
         ax_gain.set_title(f"{title}\n{subtitle}", fontsize=14)
     else:
         ax_gain.set_title(title, fontsize=14)
-
     apply_style(ax_gain)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
+
+    phase_path = output_path.with_name(f"{output_path.stem}_phase{output_path.suffix}")
+    fig, ax_phase = plt.subplots(figsize=FIGSIZE)
+    ax_phase.semilogx(frequency_hz, phase_deg, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
+    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
+    ax_phase.axhline(-180.0, color="#888888", linewidth=1.0, linestyle="--")
+    ax_phase.set_title(f"{title} — Phase", fontsize=14)
     apply_style(ax_phase)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(phase_path, format="svg")
     plt.close(fig)
     return output_path
 
@@ -322,24 +315,15 @@ def plot_ac_comp(
     title: str = "Open-loop gain peaking",
     comp_metrics: AcCompMetrics | None = None,
 ) -> Path:
-    """Plot open-loop Bode with GBW / peaking markers and write an SVG."""
+    """Plot open-loop Bode peaking as standalone gain and phase SVGs."""
     apply_rcparams()
-    fig, (ax_gain, ax_phase) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    fig, ax_gain = plt.subplots(figsize=FIGSIZE)
     ax_gain.semilogx(frequency_hz, gain_db, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_gain.set_xlabel("Frequency (Hz)", fontsize=13)
     ax_gain.set_ylabel("Gain (dB)", fontsize=13)
     ax_gain.axhline(0.0, color="#888888", linewidth=1.0, linestyle="--")
-
-    ax_phase.semilogx(
-        frequency_hz,
-        phase_deg,
-        color=LINE_COLORS["phase"],
-        linewidth=LINEWIDTH_SECONDARY,
-    )
-    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
-    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
-    ax_phase.axhline(-180.0, color="#888888", linewidth=1.0, linestyle="--")
-
     if comp_metrics is not None:
         gbw = comp_metrics["gbw_hz"]
         peak_f = comp_metrics["peak_freq_hz"]
@@ -355,17 +339,23 @@ def plot_ac_comp(
             subtitle_parts.append(f"peak={peak_db:.2f} dB")
         if np.isfinite(peak_f):
             subtitle_parts.append(f"@ {peak_f:.3g} Hz")
-        if subtitle_parts:
-            ax_gain.set_title(f"{title}\n{'  '.join(subtitle_parts)}", fontsize=14)
-        else:
-            ax_gain.set_title(title, fontsize=14)
+        ax_gain.set_title(f"{title}\n{'  '.join(subtitle_parts)}" if subtitle_parts else title, fontsize=14)
     else:
         ax_gain.set_title(title, fontsize=14)
-
     apply_style(ax_gain)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
+
+    phase_path = output_path.with_name(f"{output_path.stem}_phase{output_path.suffix}")
+    fig, ax_phase = plt.subplots(figsize=FIGSIZE)
+    ax_phase.semilogx(frequency_hz, phase_deg, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
+    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
+    ax_phase.axhline(-180.0, color="#888888", linewidth=1.0, linestyle="--")
+    ax_phase.set_title(f"{title} — Phase", fontsize=14)
     apply_style(ax_phase)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(phase_path, format="svg")
     plt.close(fig)
     return output_path

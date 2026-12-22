@@ -178,30 +178,10 @@ def plot_gm_bode(
     *,
     title: str = "Gm loaded transfer (Vout/Vdiff)",
 ) -> Path:
-    """Plot gain and phase vs frequency and write an SVG."""
+    """Plot gain and phase vs frequency as separate standalone SVGs."""
     apply_rcparams()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     metrics = result["metrics"]
-    fig, (ax_gain, ax_phase) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
-
-    ax_gain.semilogx(
-        result["frequency_hz"],
-        result["gain_db"],
-        color=LINE_COLORS["gain"],
-        linewidth=LINEWIDTH_MAIN,
-    )
-    ax_gain.set_ylabel("Gain (dB)", fontsize=13)
-    ax_gain.axhline(0.0, color="#888888", linewidth=1.0, linestyle="--")
-
-    ax_phase.semilogx(
-        result["frequency_hz"],
-        result["phase_deg"],
-        color=LINE_COLORS["phase"],
-        linewidth=LINEWIDTH_SECONDARY,
-    )
-    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
-    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
-    ax_phase.axhline(-90.0, color="#888888", linewidth=1.0, linestyle="--")
-
     subtitle = (
         f"gm={metrics['gm_s']:.3g} S  "
         f"Rout={metrics['rout_ohm']:.3g} Ω  "
@@ -209,13 +189,28 @@ def plot_gm_bode(
     )
     if np.isfinite(metrics["bandwidth_hz"]):
         subtitle += f"  BW−3dB={metrics['bandwidth_hz']:.3g} Hz"
-    ax_gain.set_title(f"{title}\n{subtitle}", fontsize=14)
 
+    fig, ax_gain = plt.subplots(figsize=FIGSIZE)
+    ax_gain.semilogx(result["frequency_hz"], result["gain_db"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_gain.set_xlabel("Frequency (Hz)", fontsize=13)
+    ax_gain.set_ylabel("Gain (dB)", fontsize=13)
+    ax_gain.axhline(0.0, color="#888888", linewidth=1.0, linestyle="--")
+    ax_gain.set_title(f"{title}\n{subtitle}", fontsize=14)
     apply_style(ax_gain)
+    fig.tight_layout()
+    fig.savefig(output_path, format="svg")
+    plt.close(fig)
+
+    phase_path = output_path.with_name(f"{output_path.stem}_phase{output_path.suffix}")
+    fig, ax_phase = plt.subplots(figsize=FIGSIZE)
+    ax_phase.semilogx(result["frequency_hz"], result["phase_deg"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
+    ax_phase.set_ylabel("Phase (deg)", fontsize=13)
+    ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
+    ax_phase.axhline(-90.0, color="#888888", linewidth=1.0, linestyle="--")
+    ax_phase.set_title(f"{title} — Phase", fontsize=14)
     apply_style(ax_phase)
     fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
+    fig.savefig(phase_path, format="svg")
     plt.close(fig)
     return output_path
 

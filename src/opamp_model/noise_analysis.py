@@ -177,72 +177,48 @@ def plot_noise_breakdown(
     *,
     title: str = "Noise density breakdown",
 ) -> Path:
-    """Plot input- and output-referred white/flicker/total spectra (SVG)."""
+    """Plot input- and output-referred white/flicker/total spectra as separate SVGs."""
     apply_rcparams()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     f = breakdown["frequency_hz"]
     stride = downsample_stride(len(f))
     f_plot = f[::stride]
     corner = breakdown["flicker_corner_hz"]
+    corner_str = f"{corner:.4g} Hz" if np.isfinite(corner) else "—"
     scale = 1.0e9
 
-    fig, (ax_in, ax_out) = plt.subplots(2, 1, figsize=FIGSIZE, sharex=True)
-    for ax, white, flicker, total, ylabel in (
+    for out_p, white, flicker, total, ylabel, suffix in (
         (
-            ax_in,
+            output_path,
             breakdown["en_in_white_v_per_sqrt_hz"],
             breakdown["en_in_flicker_v_per_sqrt_hz"],
             breakdown["en_in_total_v_per_sqrt_hz"],
             "Input-referred (nV/√Hz)",
+            "Input",
         ),
         (
-            ax_out,
+            output_path.with_name(f"{output_path.stem}_out{output_path.suffix}"),
             breakdown["en_out_white_v_per_sqrt_hz"],
             breakdown["en_out_flicker_v_per_sqrt_hz"],
             breakdown["en_out_total_v_per_sqrt_hz"],
             "Output-referred (nV/√Hz)",
+            "Output",
         ),
     ):
-        ax.loglog(
-            f_plot,
-            white[::stride] * scale,
-            color=LINE_COLORS["gain"],
-            linewidth=LINEWIDTH_MAIN,
-            label="White",
-        )
-        ax.loglog(
-            f_plot,
-            flicker[::stride] * scale,
-            color=LINE_COLORS["cmrr"],
-            linewidth=LINEWIDTH_SECONDARY,
-            label="Flicker",
-        )
-        ax.loglog(
-            f_plot,
-            total[::stride] * scale,
-            color=LINE_COLORS["psrr"],
-            linewidth=LINEWIDTH_SECONDARY,
-            linestyle="--",
-            label="Total (RSS)",
-        )
+        fig, ax = plt.subplots(figsize=FIGSIZE)
+        ax.loglog(f_plot, white[::stride] * scale, color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN, label="White")
+        ax.loglog(f_plot, flicker[::stride] * scale, color=LINE_COLORS["phase"], linewidth=LINEWIDTH_SECONDARY, label="Flicker")
+        ax.loglog(f_plot, total[::stride] * scale, color=LINE_COLORS["psrr"], linewidth=LINEWIDTH_SECONDARY, linestyle="--", label="Total (RSS)")
         if np.isfinite(corner) and corner > 0.0:
-            ax.axvline(
-                corner,
-                color=LINE_COLORS["phase"],
-                linewidth=1.5,
-                linestyle=":",
-                label="Flicker corner",
-            )
+            ax.axvline(corner, color=LINE_COLORS["cmrr"], linewidth=1.5, linestyle=":", label="Flicker corner")
+        ax.set_xlabel("Frequency (Hz)", fontsize=LABEL_SIZE)
         ax.set_ylabel(ylabel, fontsize=LABEL_SIZE)
+        ax.set_title(f"{title} — {suffix}\nFlicker corner (white = flicker): {corner_str}", fontsize=TITLE_SIZE)
         ax.legend(fontsize=9, loc="best")
         apply_style(ax, grid_axis="both")
-
-    ax_out.set_xlabel("Frequency (Hz)", fontsize=LABEL_SIZE)
-    corner_str = f"{corner:.4g} Hz" if np.isfinite(corner) else "—"
-    fig.suptitle(f"{title}\nFlicker corner (white = flicker): {corner_str}", fontsize=TITLE_SIZE)
-    fig.tight_layout()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, format="svg")
-    plt.close(fig)
+        fig.tight_layout()
+        fig.savefig(out_p, format="svg")
+        plt.close(fig)
     return output_path
 
 
