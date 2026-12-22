@@ -365,7 +365,7 @@ opamp-model/
 │   └── spectre/             # Spectre decks
 ├── scripts/                 # Install, benches, batch runner
 ├── tests/                   # pytest suite
-└── outputs/                 # Generated reports (gitignored in normal use)
+└── outputs/                 # Generated reports, SVGs, and JSON metrics (sim caches ignored)
 ```
 
 ## Documentation
@@ -377,7 +377,7 @@ opamp-model/
 | [docs/bench_spec.md](docs/bench_spec.md) | Bench definitions, per-engine support, outputs, netlists |
 | [docs/metrics_catalog.md](docs/metrics_catalog.md) | Metric names, units, status (`reported` / `scaffold` / `planned`) |
 | [docs/golden_metrics.yaml](docs/golden_metrics.yaml) | Optional transistor-level reference targets |
-| [docs/Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf](docs/Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf) | Flicker noise modeling reference (NEWCAS 2021) |
+| [Flicker Noise Analysis on Chopper Amplifier (IEEE Xplore)](https://ieeexplore.ieee.org/document/9462742) | Flicker noise modeling reference (NEWCAS 2021) |
 | [testbench/ngspice/README.md](testbench/ngspice/README.md) | ngspice netlist notes |
 | [testbench/spectre/README.md](testbench/spectre/README.md) | Spectre deck notes |
 
@@ -404,7 +404,7 @@ Implementation: [`tests/test_independence.py`](tests/test_independence.py), [`sr
 
 ## Citation
 
-If you use `opamp-model` or its flicker-noise macromodel in your research, please cite our NEWCAS 2021 paper ([PDF](docs/Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf)):
+If you use `opamp-model` or its flicker-noise macromodel in your research, please cite our NEWCAS 2021 paper ([IEEE Xplore](https://ieeexplore.ieee.org/document/9462742)):
 
 ```bibtex
 @inproceedings{zhou2021flicker,

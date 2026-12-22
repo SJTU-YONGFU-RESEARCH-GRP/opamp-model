@@ -3,7 +3,7 @@
 [![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-green?logo=creativecommons&logoColor=white)](https://creativecommons.org/licenses/by/4.0/)
 [![Docs](https://img.shields.io/badge/docs-reference-blue)](#documents)
 [![Macromodel](https://img.shields.io/badge/opamp-P0%2FP1%2FP2%20enhanced-2ea44f)](#verilog-a-macromodel-enhancements-configurable_opampva)
-[![Reference](https://img.shields.io/badge/flicker%20noise-NEWCAS%202021-informational)](Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf)
+[![Reference](https://img.shields.io/badge/flicker%20noise-NEWCAS%202021-informational)](https://ieeexplore.ieee.org/document/9462742)
 
 Index for the **opamp-model** package (voltage op-amp, TIA, and Gm macromodels; multi-engine benches; reporting).
 
@@ -15,7 +15,7 @@ Index for the **opamp-model** package (voltage op-amp, TIA, and Gm macromodels; 
 | [bench_spec.md](bench_spec.md) | Bench stimuli, per-engine support, outputs, default sweeps |
 | [metrics_catalog.md](metrics_catalog.md) | Metric names, units, implementation status |
 | [golden_metrics.yaml](golden_metrics.yaml) | Optional transistor-level reference targets |
-| [Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf](Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf) | Flicker noise modeling reference (device-level; NEWCAS 2021) |
+| [Flicker Noise Analysis on Chopper Amplifier (IEEE Xplore)](https://ieeexplore.ieee.org/document/9462742) | Flicker noise modeling reference (device-level; NEWCAS 2021) |
 
 ## Quick reference
 
@@ -35,7 +35,7 @@ Results land under `outputs/<engine>/` with per-bench `*_REPORT.md`, `opamp_metr
 
 ## Flicker noise (op-amp macromodel)
 
-Open-loop flicker follows [Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf](Flicker_Noise_Analysis_on_Chopper_Amplifier.pdf) device equations (Eq. 1, Coram `KF`/`AF`, Verilog-A `flicker_noise`). Chopper/system-level noise is **out of scope** for this package.
+Open-loop flicker follows [Flicker Noise Analysis on Chopper Amplifier (IEEE Xplore)](https://ieeexplore.ieee.org/document/9462742) device equations (Eq. 1, Coram `KF`/`AF`, Verilog-A `flicker_noise`). Chopper/system-level noise is **out of scope** for this package.
 
 | Layer | Scope |
 | --- | --- |
