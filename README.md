@@ -21,6 +21,7 @@ From a single parameter set you can run AC/STB, noise, CMRR/PSRR, slew, and THD 
 
 ## Table of contents
 
+- [Why this model?](#why-this-model)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -39,6 +40,15 @@ From a single parameter set you can run AC/STB, noise, CMRR/PSRR, slew, and THD 
 - [Independence](#independence)
 - [Citation](#citation)
 - [License](#license)
+
+## Why this model?
+
+Full transistor-level op-amp netlists are slow to simulate inside multi-block systems and are rarely portable across vendors, PDKs, or open-source tools. **`opamp-model`** provides a compact, datasheet-calibratable macromodel layer for rapid system design and verification:
+
+- **Higher-level system modeling:** Simulate analog front-ends (AFEs), active filters, sensor readouts, transimpedance (`TIA`) and transconductance (`Gm`) stages, and ADC drivers at orders-of-magnitude higher speed than transistor netlists.
+- **Signal-chain co-design optimization:** Jointly optimize `A0`, `GBW`, multi-pole phase margin (`FP2`/`FP3`), `CMRR`/`±PSRR` roll-off, input-referred voltage/current white and flicker noise (`en`/`in`), DC precision (`VOS`/`IB`/`IOS`), slew rate, and output swing directly against ADC noise floors, settling budgets, and power (`IQ`).
+- **Datasheet-grounded calibration:** Map real commercial parts (e.g., TI `OPA2227`, ADI `ADA4898-2`) straight into verified Verilog-A instances with quantified extraction uncertainty, fit residuals, and Cadence Spectre parity gates.
+- **Multi-engine portability:** Run the same equation set peer-to-peer in Python, open-source ngspice, and Cadence Spectre so early design trade-offs translate cleanly into circuit verification.
 
 ## Features
 
@@ -400,7 +410,7 @@ If you use `opamp-model` or its flicker-noise macromodel in your research, pleas
 @inproceedings{zhou2021flicker,
   author    = {Zhou, Ting and Gao, Zhuo and Huang, Jiajie and Lu, Yewangqing and Chen, Mingyi and Li, Yongfu},
   title     = {Flicker Noise Analysis on Chopper Amplifier},
-  booktitle = {2021 19th IEEE International New Circuits and Systems Conference (NEWCAS)},
+  booktitle = {IEEE International New Circuits and Systems Conference (NEWCAS)},
   year      = {2021},
   doi       = {10.1109/NEWCAS50681.2021.9462742},
 }
