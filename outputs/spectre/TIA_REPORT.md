@@ -1,7 +1,7 @@
 # TIA AC bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-22 17:58:43 UTC
+- **Generated:** 2026-12-23 08:40:16 UTC
 - **Transfer:** Vout / Iin (Ω)
 
 ### Macromodel parameters
@@ -40,9 +40,9 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `zt_dc_ohm` | 99999 | ohm | reported |
-| `zt_dc_db` | 99.9999 | dB | reported |
-| `bandwidth_hz` | 1.09748 k | Hz | reported |
+| `zt_dc_ohm` | 99990 | ohm | reported |
+| `zt_dc_db` | 99.9991 | dB | reported |
+| `bandwidth_hz` | 5.54231 M | Hz | reported |
 
 
 ## Artifacts

@@ -1,8 +1,14 @@
-* Loop-gain AC — same one-pole open-loop macromodel as ac_open_loop.cir.
-* run_stb.py applies loop_beta to gain (dB) after simulation (same as Spectre STB flow).
+* Loop-gain AC (STB) — ngspice macromodel with feedback factor loop_beta.
+*
+* Target (same as core.py loop_transfer):
+*   T(s) = loop_beta * A0 / (1 + s/wp) / (1 + s/wp2) / (1 + s/wp3) * (1 + s/wz)
 
 .param a0_db=80
 .param gbw_hz=10Meg
+.param fp2_hz=0
+.param fp3_hz=0
+.param fz_hz=0
+.param loop_beta=1
 .param rin_ohm=1e12
 .param rout_ohm=100
 .param a0_linear=PLACEHOLDER_A0
@@ -18,12 +24,16 @@ Rinp inp 0 {rin_ohm}
 VAC inp 0 DC 0.9 AC 1
 
 Eaux n1 0 inp inn {a0_linear}
-Rlp n1 n2 {rlp_ohm}
-Clp n2 0 {clp_f}
-Eout out 0 n2 0 1
+Rlp n1 n2_rc {rlp_ohm}
+Clp n2_rc 0 {clp_f}
+Elpbuf n2 0 n2_rc 0 1
+PLACEHOLDER_FP2_BLOCK
+PLACEHOLDER_FZ_BLOCK
+PLACEHOLDER_FP3_BLOCK
+Eout out 0 PLACEHOLDER_OUT_NODE 0 {loop_beta}
 ROUT out 0 {rout_ohm}
 
-.ac dec 10 1 100Meg
+.ac dec PLACEHOLDER_DEC PLACEHOLDER_FSTART PLACEHOLDER_FSTOP
 .control
 run
 set wr_singlescale

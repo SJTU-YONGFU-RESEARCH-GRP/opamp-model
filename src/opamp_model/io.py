@@ -83,16 +83,10 @@ def read_ngspice_noise_wrdata(path: Path) -> dict[str, NDArray[np.float64]]:
     if table.shape[1] < 3:
         msg = f"Expected >= 3 columns in noise wrdata, got {table.shape[1]}."
         raise ValueError(msg)
-    if table.shape[1] >= 6:
-        return {
-            "frequency_hz": table[:, 0].astype(np.float64),
-            "onoise_v_per_sqrt_hz": table[:, -2].astype(np.float64),
-            "inoise_v_per_sqrt_hz": table[:, -1].astype(np.float64),
-        }
     if table.shape[1] >= 4:
         return {
             "frequency_hz": table[:, 0].astype(np.float64),
-            "onoise_v_per_sqrt_hz": table[:, -1].astype(np.float64),
+            "onoise_v_per_sqrt_hz": table[:, -2].astype(np.float64),
             "inoise_v_per_sqrt_hz": table[:, -1].astype(np.float64),
         }
     return {

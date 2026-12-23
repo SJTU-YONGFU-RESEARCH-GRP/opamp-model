@@ -53,7 +53,8 @@ def main() -> None:
     add_output_args(parser)
     args = parser.parse_args()
 
-    cfg = replace(build_opamp_config(args), fp2_hz=200.0e6)
+    base_cfg = build_opamp_config(args)
+    cfg = replace(base_cfg, fp2_hz=base_cfg.fp2_hz if base_cfg.fp2_hz > 0.0 else 200.0e6)
     noise = build_noise_config(args)
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -66,9 +67,9 @@ def main() -> None:
         if args.simulator == "python":
             result = simulate_ac(cfg, noise)
         elif args.simulator == "ngspice":
-            result = simulate_ac_ngspice(cfg, out_dir, noise)
+            result = simulate_ac_ngspice(cfg, out_dir, noise, csv_name="ac_comp_bode.csv")
         elif args.simulator == "spectre":
-            result = simulate_ac_spectre(cfg, out_dir, noise)
+            result = simulate_ac_spectre(cfg, out_dir, noise, csv_name="ac_comp_bode.csv")
         else:
             raise ValueError(f"Unknown simulator: {args.simulator}")
     except (NgspiceNotFoundError, SpectreNotFoundError, SpectreLicenseError) as exc:

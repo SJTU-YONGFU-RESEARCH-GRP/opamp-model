@@ -372,6 +372,75 @@ def _noise_trace_scalar(value: object) -> float:
     return float(np.abs(np.complex128(value)))
 
 
+def _extract_trace_units(registry: object, trace: object) -> str | None:
+    """Resolve units string from PSF trace/type metadata when available."""
+    props = getattr(trace, "properties", None)
+    if isinstance(props, dict):
+        units = props.get("units")
+        if isinstance(units, str) and units.strip():
+            return units.strip()
+
+    type_id = getattr(trace, "type_id", None)
+    get_by_id = getattr(registry, "get_by_id", None)
+    if type_id is None or not callable(get_by_id):
+        return None
+
+    try:
+        type_decl = get_by_id(type_id)
+    except Exception:
+        return None
+    if type_decl is None:
+        return None
+
+    td_props = getattr(type_decl, "properties", None)
+    if isinstance(td_props, dict):
+        units = td_props.get("units")
+        if isinstance(units, str) and units.strip():
+            return units.strip()
+
+    members = getattr(type_decl, "members", None)
+    if isinstance(members, (list, tuple)):
+        fallback_units: str | None = None
+        for member_id in members:
+            try:
+                member = get_by_id(member_id)
+            except Exception:
+                continue
+            if member is None:
+                continue
+            m_props = getattr(member, "properties", None)
+            m_units = m_props.get("units") if isinstance(m_props, dict) else None
+            if isinstance(m_units, str) and m_units.strip():
+                if getattr(member, "name", None) == "total":
+                    return m_units.strip()
+                if fallback_units is None:
+                    fallback_units = m_units.strip()
+        if fallback_units is not None:
+            return fallback_units
+
+    td_name = getattr(type_decl, "name", None)
+    if isinstance(td_name, str) and td_name.strip():
+        return td_name.strip()
+    return None
+
+
+def _noise_trace_is_squared_psd(registry: object, trace: object) -> bool:
+    """Determine from PSF metadata whether a noise trace stores squared PSD (V^2/Hz)."""
+    units = _extract_trace_units(registry, trace)
+    if units is not None:
+        norm = units.lower().replace(" ", "")
+        if any(tok in norm for tok in ("^2", "**2", "v2/hz", "a2/hz")):
+            return True
+        if any(tok in norm for tok in ("sqrt", "/rt", "hz^0.5", "hz**0.5")):
+            return False
+
+    data = getattr(trace, "data", None)
+    if data and isinstance(data[0], dict):
+        # Spectre per-instance noise contributor structs report squared PSD (V^2/Hz).
+        return True
+    return False
+
+
 def read_spectre_noise_psf(
     psf_path: Path,
     *,
@@ -395,8 +464,7 @@ def read_spectre_noise_psf(
             f"length {magnitude.shape[0]}"
         )
         raise SpectrePsfError(msg)
-    # Spectre may store V^2/Hz for some runs; sqrt only when values look like squared PSD.
-    if np.nanmax(magnitude) > 1.0e-3 and np.nanmedian(magnitude) > 1.0e-6:
+    if _noise_trace_is_squared_psd(registry, trace):
         magnitude = np.sqrt(np.maximum(magnitude, 0.0))
     return {
         "frequency_hz": frequency_hz,

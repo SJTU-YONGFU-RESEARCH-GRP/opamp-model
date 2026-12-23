@@ -81,18 +81,33 @@ def gm_vs_frequency(
     return np.full(frequency_hz.shape, gm_cfg.gm_s, dtype=np.float64)
 
 
+def gm_from_loaded_gain(
+    gm_cfg: GmConfig,
+    frequency_hz: NDArray[np.float64],
+    gain_db: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Invert effective transconductance ``|gm_eff(f)| = |H(f)| / |Z_out(f)|`` from Bode gain."""
+    f = np.asarray(frequency_hz, dtype=np.float64)
+    h_mag = np.power(10.0, np.asarray(gain_db, dtype=np.float64) / 20.0)
+    z_mag = np.maximum(np.abs(zout_gm(gm_cfg, f)), 1.0e-30)
+    return (h_mag / z_mag).astype(np.float64)
+
+
 def extract_gm_metrics(
     gm_cfg: GmConfig,
     frequency_hz: NDArray[np.float64],
     gain_db: NDArray[np.float64],
 ) -> GmMetrics:
-    """Extract DC gain, Rout, and −3 dB bandwidth from the loaded Bode sweep."""
-    gain_db_arr = gain_db.astype(np.float64)
+    """Extract effective DC gm, Rout, DC gain, and −3 dB bandwidth from the loaded Bode sweep."""
+    f_arr = np.asarray(frequency_hz, dtype=np.float64)
+    gain_db_arr = np.asarray(gain_db, dtype=np.float64)
     gain_dc_db = float(gain_db_arr[0]) if len(gain_db_arr) else float("nan")
+    gm_eff = gm_from_loaded_gain(gm_cfg, f_arr, gain_db_arr) if len(gain_db_arr) else np.array([], dtype=np.float64)
+    gm_dc_s = float(gm_eff[0]) if len(gm_eff) else float("nan")
     target_db = gain_dc_db - 3.0
-    bandwidth_hz = _interp_crossing_frequency(frequency_hz, gain_db_arr, target_db)
+    bandwidth_hz = _interp_crossing_frequency(f_arr, gain_db_arr, target_db)
     return GmMetrics(
-        gm_s=gm_cfg.gm_s,
+        gm_s=gm_dc_s,
         rout_ohm=gm_cfg.rout_ohm,
         gain_db=gain_dc_db,
         bandwidth_hz=bandwidth_hz,
@@ -114,12 +129,15 @@ def bode_to_gm_result(
     phase_deg: NDArray[np.float64],
 ) -> GmAcSimulationResult:
     """Build a Gm AC result from loaded-transfer AC columns (Vdiff AC = 1 V)."""
-    gm_s = gm_vs_frequency(gm_cfg, frequency_hz)
-    metrics = extract_gm_metrics(gm_cfg, frequency_hz, gain_db)
+    f_arr = np.asarray(frequency_hz, dtype=np.float64)
+    gain_arr = np.asarray(gain_db, dtype=np.float64)
+    phase_arr = np.asarray(phase_deg, dtype=np.float64)
+    gm_s = gm_from_loaded_gain(gm_cfg, f_arr, gain_arr)
+    metrics = extract_gm_metrics(gm_cfg, f_arr, gain_arr)
     return GmAcSimulationResult(
-        frequency_hz=frequency_hz.astype(np.float64),
-        gain_db=gain_db.astype(np.float64),
-        phase_deg=phase_deg.astype(np.float64),
+        frequency_hz=f_arr,
+        gain_db=gain_arr,
+        phase_deg=phase_arr,
         gm_s=gm_s,
         metrics=metrics,
     )
@@ -155,7 +173,7 @@ def output_referred_noise_density(
     """Return output-referred voltage noise density (V/√Hz) vs frequency."""
     en = input_referred_en(frequency_hz, noise)
     h = transconductance_transfer(gm_cfg, frequency_hz, noise)
-    return (en * np.abs(h) / np.maximum(gm_cfg.gm_s, 1.0e-30)).astype(np.float64)
+    return (en * np.abs(h)).astype(np.float64)
 
 
 def write_gm_ac_csv(

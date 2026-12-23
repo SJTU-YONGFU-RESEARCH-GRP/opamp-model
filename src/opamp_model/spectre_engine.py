@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from opamp_model.ac import cmrr_from_aol_and_acm, extract_gbw_phase_margin
-from opamp_model.core import dominant_pole_rad_s
+from opamp_model.core import open_loop_transfer
 from opamp_model.cm_ps import CmrrSimulationResult, PsrrSimulationResult, psrr_db_from_transfer
 from opamp_model.config import BenchSweepConfig, GmConfig, OpampConfig, OpampNoiseConfig, TiaConfig
 from opamp_model.gm import GmAcSimulationResult, bode_to_gm_result
@@ -159,19 +159,28 @@ def render_spectre_ac_netlist(
     *,
     repo_root: Path | None = None,
 ) -> str:
-    """Render a Spectre AC netlist with CLI macromodel settings."""
+    """Render a Spectre AC/CM/STB netlist with CLI macromodel settings."""
     root = repo_root or package_root()
     text = template_path.read_text(encoding="utf-8")
     overrides = {
         "a0_db": _format_param(cfg.a0_db),
         "gbw_hz": _format_param(cfg.gbw_hz),
         "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
         "fz_hz": _format_param(cfg.fz_hz),
         "cmrr_db": _format_param(cfg.cmrr_db),
+        "cmrr_pole_hz": _format_param(cfg.cmrr_pole_hz),
+        "psrr_db": _format_param(cfg.psrr_db),
+        "psrr_pole_hz": _format_param(cfg.psrr_pole_hz),
+        "psrr_minus_db": _format_param(cfg.psrr_minus_db),
+        "psrr_minus_pole_hz": _format_param(cfg.psrr_minus_pole_hz),
         "rin_ohm": _format_param(cfg.rin_ohm),
         "cin_f": _format_param(cfg.cin_f),
+        "rcm_ohm": _format_param(cfg.rcm_ohm),
+        "ccm_f": _format_param(cfg.ccm_f),
         "rout_ohm": _format_param(cfg.rout_ohm),
         "cout_f": _format_param(cfg.cout_f),
+        "loop_beta": _format_param(cfg.loop_beta),
         "f_start": _format_param(cfg.sweep.f_start_hz),
         "f_stop": _format_param(cfg.sweep.f_stop_hz),
         "dec": _format_param(cfg.sweep.points_per_decade),
@@ -198,9 +207,14 @@ def render_spectre_psrr_netlist(
     overrides = {
         "a0_db": _format_param(cfg.a0_db),
         "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
+        "fz_hz": _format_param(cfg.fz_hz),
         "cmrr_db": _format_param(cfg.cmrr_db),
         "psrr_db": _format_param(cfg.psrr_db),
         "psrr_pole_hz": _format_param(cfg.psrr_pole_hz),
+        "psrr_minus_db": _format_param(cfg.psrr_minus_db),
+        "psrr_minus_pole_hz": _format_param(cfg.psrr_minus_pole_hz),
         "rin_ohm": _format_param(cfg.rin_ohm),
         "cin_f": _format_param(cfg.cin_f),
         "rout_ohm": _format_param(cfg.rout_ohm),
@@ -274,9 +288,15 @@ def render_spectre_noise_netlist(
     # VA white_noise replaces RN when intrinsic noise is enabled.
     rn_white = 1.0e12 if _va_intrinsic_white(noise) else rn_fallback
     enable_noise = 1 if noise.enabled else 0
+    in_white = noise.in_white_a_per_sqrt_hz if noise.enabled else 0.0
+    in_flicker_1hz = noise.in_flicker_1hz_a_per_sqrt_hz if noise.enabled else 0.0
+    in_flicker_ef = float(getattr(noise, "in_flicker_ef", 1.0))
     overrides = {
         "a0_db": _format_param(cfg.a0_db),
         "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
+        "fz_hz": _format_param(cfg.fz_hz),
         "rin_ohm": _format_param(cfg.rin_ohm),
         "cin_f": _format_param(cfg.cin_f),
         "rout_ohm": _format_param(cfg.rout_ohm),
@@ -285,6 +305,9 @@ def render_spectre_noise_netlist(
         "rn_white_ohm": _format_param(rn_white),
         "en_flicker_1hz_v_per_sqrt_hz": _format_param(en_flicker_1hz),
         "en_flicker_ef": _format_param(_noise_en_flicker_ef(noise)),
+        "in_white_a_per_sqrt_hz": _format_param(in_white),
+        "in_flicker_1hz_a_per_sqrt_hz": _format_param(in_flicker_1hz),
+        "in_flicker_ef": _format_param(in_flicker_ef),
         "kf": _format_param(_noise_kf(noise)),
         "af": _format_param(_noise_af(noise)),
         "bias_current_a": _format_param(_noise_bias_current_a(noise)),
@@ -340,7 +363,7 @@ class SpectreAcResult:
     netlist_path: Path
     log_path: Path
     raw_dir: Path
-    csv_path: Path
+    csv_path: Path | None
 
 
 def run_spectre_ac(
@@ -348,6 +371,7 @@ def run_spectre_ac(
     output_dir: Path,
     *,
     template_name: str = "ac_open_loop.scs",
+    csv_name: str | None = "ac_bode.csv",
 ) -> SpectreAcResult:
     """Render and execute a Spectre AC netlist; export Bode CSV from PSF."""
     repo = package_root()
@@ -361,7 +385,10 @@ def run_spectre_ac(
     )
     stem = template_name.replace(".scs", "")
     log_path = output_dir / "logs" / f"spectre_{stem}.log"
-    csv_path = output_dir / ("stb_bode.csv" if stem == "stb_loop" else "ac_bode.csv")
+    resolved_csv_name = (
+        "stb_bode.csv" if (stem == "stb_loop" and csv_name == "ac_bode.csv") else csv_name
+    )
+    csv_path = output_dir / resolved_csv_name if resolved_csv_name is not None else None
     completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
     log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
     _raise_if_spectre_failed(
@@ -376,12 +403,13 @@ def run_spectre_ac(
         msg = f"Spectre AC PSF read failed: {exc}"
         raise RuntimeError(msg) from exc
 
-    write_bode_csv(
-        csv_path,
-        bode["frequency_hz"],
-        bode["gain_db"],
-        bode["phase_deg"],
-    )
+    if csv_path is not None:
+        write_bode_csv(
+            csv_path,
+            bode["frequency_hz"],
+            bode["gain_db"],
+            bode["phase_deg"],
+        )
     raw_dir = locate_ac_psf(logs_dir, stem=stem).raw_dir
     return SpectreAcResult(
         netlist_path=netlist_path,
@@ -410,10 +438,39 @@ def simulate_ac_spectre(
     cfg: OpampConfig,
     output_dir: Path,
     noise: OpampNoiseConfig | None = None,
+    *,
+    csv_name: str | None = "ac_bode.csv",
 ) -> AcSimulationResult:
     """Run open-loop AC in Spectre and return Bode data parsed from PSF."""
     _ = noise
-    artifacts = run_spectre_ac(cfg, output_dir)
+    artifacts = run_spectre_ac(cfg, output_dir, csv_name=csv_name)
+    bode = read_spectre_ac_from_netlists(
+        artifacts.netlist_path.parent,
+        stem=artifacts.netlist_path.stem,
+        signal="out",
+    )
+    return spectre_ac_to_simulation_result(
+        bode["frequency_hz"],
+        bode["gain_db"],
+        bode["phase_deg"],
+    )
+
+
+def simulate_stb_spectre(
+    cfg: OpampConfig,
+    output_dir: Path,
+    noise: OpampNoiseConfig | None = None,
+    *,
+    csv_name: str | None = "stb_bode.csv",
+) -> AcSimulationResult:
+    """Run loop-gain STB in Spectre using ``stb_loop.scs``."""
+    _ = noise
+    artifacts = run_spectre_ac(
+        cfg,
+        output_dir,
+        template_name="stb_loop.scs",
+        csv_name=csv_name,
+    )
     bode = read_spectre_ac_from_netlists(
         artifacts.netlist_path.parent,
         stem=artifacts.netlist_path.stem,
@@ -655,6 +712,7 @@ def simulate_noise_spectre(
                 np.log(np.maximum(native_n, 1.0e-30)),
             )
         ).astype(np.float64)
+        noise_source = "spectre_noise_psf"
     else:
         spectrum, _ = merge_engine_noise_spectrum(
             cfg,
@@ -665,16 +723,15 @@ def simulate_noise_spectre(
             native_onoise=native["noise_v_per_sqrt_hz"],
             native_frequency_hz=native["frequency_hz"],
         )
+        noise_source = "spectre_noise_merge"
     _ = artifacts
     metrics = extract_noise_metrics(cfg, noise, frequency_hz, spectrum)
     return NoiseSimulationResult(
         frequency_hz=frequency_hz,
         noise_v_per_sqrt_hz=spectrum,
         metrics=metrics,
+        source=noise_source,
     )
-
-
-_TIA_CLP_REF_F = 1.0e-12
 
 
 def render_spectre_tia_netlist(
@@ -684,31 +741,22 @@ def render_spectre_tia_netlist(
     *,
     repo_root: Path | None = None,
 ) -> str:
-    """Render a Spectre TIA AC netlist with CLI macromodel settings."""
+    """Render a Spectre TIA AC netlist driven by ``configurable_tia.va``."""
     root = repo_root or package_root()
     text = template_path.read_text(encoding="utf-8")
-    a0 = max(cfg.a0_linear, 1.0)
-    wp = dominant_pole_rad_s(cfg)
-    clp_f = _TIA_CLP_REF_F
-    rlp_ohm = 1.0 / (wp * clp_f)
-    cshunt_f = cfg.cin_f + tia.cs_f
-    # Norton injection: Z_in ≈ Rf/A0 at low frequency → scale V_inj for 1 A AC.
-    iinj_mag = 1.0 + tia.rf_ohm / a0
     overrides = {
         "rf_ohm": _format_param(tia.rf_ohm),
         "cf_f": _format_param(tia.cf_f),
         "cs_f": _format_param(tia.cs_f),
         "a0_db": _format_param(cfg.a0_db),
         "gbw_hz": _format_param(cfg.gbw_hz),
-        "a0_linear": _format_param(a0),
-        "rlp_ohm": _format_param(rlp_ohm),
-        "clp_f": _format_param(clp_f),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
+        "fz_hz": _format_param(cfg.fz_hz),
         "rin_ohm": _format_param(cfg.rin_ohm),
         "cin_f": _format_param(cfg.cin_f),
-        "cshunt_f": _format_param(cshunt_f),
         "rout_ohm": _format_param(cfg.rout_ohm),
         "cout_f": _format_param(cfg.cout_f),
-        "iinj_mag": _format_param(iinj_mag),
         "f_start": _format_param(cfg.sweep.f_start_hz),
         "f_stop": _format_param(cfg.sweep.f_stop_hz),
         "dec": _format_param(cfg.sweep.points_per_decade),
@@ -720,12 +768,7 @@ def render_spectre_tia_netlist(
             text,
             flags=re.MULTILINE,
         )
-    return (
-        text.replace("PLACEHOLDER_A0", _format_param(a0))
-        .replace("PLACEHOLDER_RLP", _format_param(rlp_ohm))
-        .replace("PLACEHOLDER_CLP", _format_param(clp_f))
-        .replace("PLACEHOLDER_IINJ", _format_param(iinj_mag))
-    )
+    return _absolutize_spectre_includes(text, root)
 
 
 def run_spectre_tia_ac(
@@ -919,24 +962,44 @@ def render_spectre_slew_netlist(
     dt_s: float,
     repo_root: Path | None = None,
 ) -> str:
-    """Render Spectre unity-gain follower slew transient netlist."""
-    import math
-
-    _ = repo_root
-    gm = 2.0 * math.pi * cfg.gbw_hz
+    """Render Spectre unity-gain follower slew netlist driven by ``configurable_opamp.va``."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
     slew_pos = abs(cfg.slew_pos_vps)
-    slew_neg = cfg.slew_neg_vps if cfg.slew_neg_vps < 0.0 else -abs(cfg.slew_neg_vps)
-    bs_expr = f"min(max({_format_param(gm)}*(v(vin)-v(n)), {_format_param(slew_neg)}), {_format_param(slew_pos)})"
+    slew_neg = abs(cfg.slew_neg_vps)
+    # Disable VA slew clamp when --ideal sets effectively infinite slew limits.
+    sr_pos_va = 0.0 if slew_pos >= 1.0e15 else slew_pos
+    sr_neg_va = 0.0 if slew_neg >= 1.0e15 else slew_neg
     pulse_period = max(duration_s * 4.0, duration_s + 1.0e-9)
-    return (
-        template_path.read_text(encoding="utf-8")
-        .replace("PLACEHOLDER_VCM", _format_param(cfg.vcm_v))
-        .replace("PLACEHOLDER_STEP", _format_param(step_v))
-        .replace("PLACEHOLDER_BS_EXPR", bs_expr)
-        .replace("PLACEHOLDER_TSTOP", _format_param(duration_s))
-        .replace("PLACEHOLDER_TSTEP", _format_param(dt_s))
-        .replace("PLACEHOLDER_PULSE_PERIOD", _format_param(pulse_period))
-    )
+    overrides = {
+        "vdd_v": _format_param(cfg.vdd_v),
+        "vss_v": _format_param(cfg.vss_v),
+        "vcm": _format_param(cfg.vcm_v),
+        "step_v": _format_param(step_v),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
+        "fz_hz": _format_param(cfg.fz_hz),
+        "sr_pos": _format_param(sr_pos_va),
+        "sr_neg": _format_param(sr_neg_va),
+        "voh_drop_v": _format_param(cfg.voh_drop_v),
+        "vol_drop_v": _format_param(cfg.vol_drop_v),
+        "vsw_high": _format_param(cfg.vswing_high_v),
+        "vsw_low": _format_param(cfg.vswing_low_v),
+        "rout_ohm": _format_param(cfg.rout_ohm),
+        "tstop": _format_param(duration_s),
+        "tstep": _format_param(dt_s),
+        "pulse_period": _format_param(pulse_period),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    return _absolutize_spectre_includes(text, root)
 
 
 def run_spectre_slew_step(
@@ -1044,6 +1107,21 @@ def simulate_slew_spectre(
     return metrics, pos, neg
 
 
+def nl_to_va_thd_coeffs(
+    cfg: OpampConfig,
+    *,
+    freq_hz: float,
+) -> tuple[float, float, float]:
+    """Convert input-referred ``(nl_a2, nl_a3)`` to VA normalized ``(THD_A2, THD_A3, v_half)``."""
+    v_half = max(0.5 * (cfg.vdd_v - cfg.vss_v), 0.1)
+    a0 = max(cfg.a0_linear, 1.0)
+    a_mag = float(np.abs(open_loop_transfer(cfg, np.array([freq_hz], dtype=np.float64))[0]))
+    a_mag = max(a_mag, 1.0)
+    thd_a2 = cfg.nl_a2 * v_half / (a0 * a_mag)
+    thd_a3 = cfg.nl_a3 * (v_half ** 2) / (a0 * (a_mag ** 2))
+    return thd_a2, thd_a3, v_half
+
+
 def render_spectre_thd_netlist(
     template_path: Path,
     cfg: OpampConfig,
@@ -1054,24 +1132,34 @@ def render_spectre_thd_netlist(
     dt_s: float,
     repo_root: Path | None = None,
 ) -> str:
-    """Render Spectre open-loop THD transient netlist."""
-    _ = repo_root
+    """Render Spectre open-loop THD transient netlist driven by ``configurable_opamp.va``."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
     duration_s = cycles / freq_hz
-    a0 = max(cfg.a0_linear, 1.0)
-    poly_expr = (
-        f"{_format_param(a0)}*(v(inp)-v(inn))"
-        f"+{_format_param(cfg.nl_a2)}*(v(inp)-v(inn))*(v(inp)-v(inn))"
-        f"+{_format_param(cfg.nl_a3)}*(v(inp)-v(inn))*(v(inp)-v(inn))*(v(inp)-v(inn))"
-    )
-    return (
-        template_path.read_text(encoding="utf-8")
-        .replace("PLACEHOLDER_VCM", _format_param(cfg.vcm_v))
-        .replace("PLACEHOLDER_AMP", _format_param(amplitude_v))
-        .replace("PLACEHOLDER_FREQ", _format_param(freq_hz))
-        .replace("PLACEHOLDER_POLY_EXPR", poly_expr)
-        .replace("PLACEHOLDER_TSTOP", _format_param(duration_s))
-        .replace("PLACEHOLDER_TSTEP", _format_param(dt_s))
-    )
+    thd_a2, thd_a3, v_half = nl_to_va_thd_coeffs(cfg, freq_hz=freq_hz)
+    overrides = {
+        "v_half": _format_param(v_half),
+        "amp": _format_param(amplitude_v),
+        "freq_hz": _format_param(freq_hz),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "fp3_hz": _format_param(cfg.fp3_hz),
+        "fz_hz": _format_param(cfg.fz_hz),
+        "thd_a2": _format_param(thd_a2),
+        "thd_a3": _format_param(thd_a3),
+        "rout_ohm": _format_param(cfg.rout_ohm),
+        "tstop": _format_param(duration_s),
+        "tstep": _format_param(dt_s),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    return _absolutize_spectre_includes(text, root)
 
 
 def run_spectre_thd(
@@ -1158,29 +1246,3 @@ def simulate_thd_spectre(
         freq_hz,
     )
     return sine, thd
-
-
-def run_spectre_tran_stub(
-    cfg: OpampConfig,
-    output_dir: Path,
-    *,
-    template_name: str,
-    log_name: str,
-) -> Path:
-    """Run a minimal Spectre TRAN stub (``dc`` only) to validate the toolchain."""
-    repo = package_root()
-    template = repo / "testbench" / "spectre" / template_name
-    logs_dir = output_dir / "logs" / "netlists"
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    netlist_path = logs_dir / template_name
-    netlist_path.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
-    log_path = output_dir / "logs" / log_name
-    completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
-    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
-    _raise_if_spectre_failed(
-        completed,
-        log_path=log_path,
-        message="Spectre TRAN stub failed",
-    )
-    _ = cfg
-    return log_path

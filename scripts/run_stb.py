@@ -20,7 +20,7 @@ from opamp_model.cli_helpers import (
 from opamp_model.io import package_root, write_bode_csv
 from opamp_model.metrics import build_metrics_report, format_metrics_table, write_metrics_json
 from opamp_model.model import AcSimulationResult, simulate_stb
-from opamp_model.ngspice_engine import NgspiceNotFoundError, simulate_ac_ngspice
+from opamp_model.ngspice_engine import NgspiceNotFoundError, simulate_stb_ngspice
 from opamp_model.report import (
     preserve_metrics_sections,
     read_metrics_json,
@@ -31,7 +31,7 @@ from opamp_model.simulation_log import SimulationLog, archive_veriloga_artifacts
 from opamp_model.spectre_engine import (
     SpectreLicenseError,
     SpectreNotFoundError,
-    simulate_ac_spectre,
+    simulate_stb_spectre,
 )
 
 
@@ -73,9 +73,9 @@ def main() -> None:
         if args.simulator == "python":
             result = simulate_stb(cfg, noise)
         elif args.simulator == "ngspice":
-            result = _scale_loop_gain(simulate_ac_ngspice(cfg, out_dir, noise), cfg.loop_beta)
+            result = simulate_stb_ngspice(cfg, out_dir, noise, csv_name=None)
         elif args.simulator == "spectre":
-            result = _scale_loop_gain(simulate_ac_spectre(cfg, out_dir, noise), cfg.loop_beta)
+            result = simulate_stb_spectre(cfg, out_dir, noise, csv_name=None)
         else:
             raise ValueError(f"Unknown simulator: {args.simulator}")
     except (NgspiceNotFoundError, SpectreNotFoundError, SpectreLicenseError) as exc:

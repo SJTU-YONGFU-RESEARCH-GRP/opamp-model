@@ -12,7 +12,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from opamp_model.ac import cmrr_from_aol_and_acm, extract_gbw_phase_margin
-from opamp_model.cm_ps import CmrrSimulationResult, PsrrSimulationResult, psrr_db_from_transfer
+from opamp_model.cm_ps import (
+    CMRR_HF_CLAMP_HZ,
+    PSRR_HF_CLAMP_HZ,
+    CmrrSimulationResult,
+    PsrrSimulationResult,
+    psrr_db_from_transfer,
+)
 from opamp_model.config import BenchSweepConfig, GmConfig, OpampConfig, OpampNoiseConfig, TiaConfig
 from opamp_model.core import dominant_pole_rad_s
 from opamp_model.gm import GmAcSimulationResult, bode_to_gm_result
@@ -54,7 +60,7 @@ class NgspiceAcResult:
     netlist_path: Path
     wrdata_path: Path
     log_path: Path
-    csv_path: Path
+    csv_path: Path | None
 
 
 def find_ngspice_executable() -> str:
@@ -83,19 +89,24 @@ def _spectre_value(value: float) -> str:
 _CLP_REF_F = 1.0e-12
 
 
-def _ngspice_fp2_fz_blocks(cfg: OpampConfig) -> tuple[str, str, str]:
+def _ngspice_fp2_fz_blocks(
+    cfg: OpampConfig,
+    *,
+    noiseless_r: bool = False,
+) -> tuple[str, str, str]:
     """Return (fp2_block, fz_block, out_node) for optional pole/zero stages.
 
     Equations (match ``core.py`` / VA):
       second pole: ``1 / (1 + s/wp2)`` via ``Rfp2*Cfp2 = 1/wp2``
       zero: ``(1 + s/wz)`` via B-source ``laplace(V, {wz, 1}, {wz, 0})``
     """
+    r_suffix = " noisy=0" if noiseless_r else ""
     if cfg.fp2_hz > 0.0:
         wp2 = 2.0 * np.pi * cfg.fp2_hz
         cfp2_f = _CLP_REF_F
         rfp2_ohm = 1.0 / (wp2 * cfp2_f)
         fp2_block = (
-            f"Rfp2 n2 n3 {_spectre_value(rfp2_ohm)}\n"
+            f"Rfp2 n2 n3 {_spectre_value(rfp2_ohm)}{r_suffix}\n"
             f"Cfp2 n3 0 {_spectre_value(cfp2_f)}"
         )
         pole_out = "n3"
@@ -113,6 +124,50 @@ def _ngspice_fp2_fz_blocks(cfg: OpampConfig) -> tuple[str, str, str]:
     return fp2_block, fz_block, out_node
 
 
+def _ngspice_fp3_block(
+    cfg: OpampConfig,
+    in_node: str,
+    *,
+    noiseless_r: bool = False,
+) -> tuple[str, str]:
+    """Return (fp3_block, out_node) for optional third pole ``1 / (1 + s/wp3)``."""
+    if cfg.fp3_hz > 0.0:
+        wp3 = 2.0 * np.pi * cfg.fp3_hz
+        cfp3_f = _CLP_REF_F
+        rfp3_ohm = 1.0 / (wp3 * cfp3_f)
+        r_suffix = " noisy=0" if noiseless_r else ""
+        fp3_block = (
+            f"Rfp3 {in_node} n5 {_spectre_value(rfp3_ohm)}{r_suffix}\n"
+            f"Cfp3 n5 0 {_spectre_value(cfp3_f)}"
+        )
+        return fp3_block, "n5"
+    return "* fp3 bypassed", in_node
+
+
+def _ngspice_cmrr_pole_block(cfg: OpampConfig, in_node: str) -> tuple[str, str]:
+    """Return (cmrr_pole_block, out_node) for ``(1 + s/wp_cmrr) / (1 + s/wp_hf)``."""
+    if cfg.cmrr_pole_hz <= 0.0:
+        return "* cmrr pole bypassed", in_node
+    wp_cmrr = 2.0 * np.pi * cfg.cmrr_pole_hz
+    rcm_ohm = _RPS_REF_OHM
+    ccm_f = 1.0 / (wp_cmrr * rcm_ohm)
+    wp_hf = 2.0 * np.pi * CMRR_HF_CLAMP_HZ
+    chf_f = _CHF_REF_F
+    rhf_ohm = 1.0 / (wp_hf * chf_f)
+    block = "\n".join(
+        [
+            f"Ecm_hf n_cmhf 0 {in_node} 0 1",
+            f"Rcm_hf n_cmhf n_cmlpf {_spectre_value(rhf_ohm)}",
+            f"Ccm_hf n_cmlpf 0 {_spectre_value(chf_f)}",
+            f"Rcm_z n_cmlpf n_cmsum {_spectre_value(rcm_ohm)}",
+            f"Ccm_z n_cmlpf n_cmsum {_spectre_value(ccm_f)}",
+            "Vcm_sense n_cmsum 0 DC 0",
+            f"Hcm_out n_cmout 0 Vcm_sense {_spectre_value(rcm_ohm)}",
+        ]
+    )
+    return block, "n_cmout"
+
+
 def _apply_ngspice_param_replacements(text: str, replacements: dict[str, str]) -> str:
     for key, val in replacements.items():
         text = re.sub(
@@ -128,23 +183,26 @@ def render_ngspice_ac_netlist(
     template_path: Path,
     cfg: OpampConfig,
 ) -> str:
-    """Render an ngspice AC netlist with macromodel parameters.
+    """Render an ngspice AC or STB netlist with macromodel parameters.
 
     Pole placement matches ``dominant_pole_rad_s`` / Spectre ``laplace_nd``:
     ``wp = 2*pi*GBW/A0``, ``Rlp*Clp = 1/wp`` with ``Clp = _CLP_REF_F``.
-    Optional ``fp2_hz`` / ``fz_hz`` add a second RC pole and B-source zero.
+    Optional ``fp2_hz`` / ``fp3_hz`` / ``fz_hz`` add RC poles and a B-source zero.
     """
     text = template_path.read_text(encoding="utf-8")
     a0 = max(cfg.a0_linear, 1.0)
     wp = dominant_pole_rad_s(cfg)
     clp_f = _CLP_REF_F
     rlp_ohm = 1.0 / (wp * clp_f)
-    fp2_block, fz_block, out_node = _ngspice_fp2_fz_blocks(cfg)
+    fp2_block, fz_block, mid_node = _ngspice_fp2_fz_blocks(cfg)
+    fp3_block, out_node = _ngspice_fp3_block(cfg, mid_node)
     replacements = {
         "a0_db": str(cfg.a0_db),
         "gbw_hz": _spectre_value(cfg.gbw_hz),
         "fp2_hz": _spectre_value(cfg.fp2_hz),
+        "fp3_hz": _spectre_value(cfg.fp3_hz),
         "fz_hz": _spectre_value(cfg.fz_hz),
+        "loop_beta": _spectre_value(cfg.loop_beta),
         "rin_ohm": _spectre_value(cfg.rin_ohm),
         "rout_ohm": _spectre_value(cfg.rout_ohm),
         "a0_linear": _spectre_value(a0),
@@ -160,7 +218,11 @@ def render_ngspice_ac_netlist(
         .replace("PLACEHOLDER_CLP", _spectre_value(clp_f))
         .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
         .replace("PLACEHOLDER_FZ_BLOCK", fz_block)
+        .replace("PLACEHOLDER_FP3_BLOCK", fp3_block)
         .replace("PLACEHOLDER_OUT_NODE", out_node)
+        .replace("PLACEHOLDER_DEC", str(cfg.sweep.points_per_decade))
+        .replace("PLACEHOLDER_FSTART", _spectre_value(cfg.sweep.f_start_hz))
+        .replace("PLACEHOLDER_FSTOP", _spectre_value(cfg.sweep.f_stop_hz))
     )
 
 
@@ -168,7 +230,7 @@ def render_ngspice_cm_netlist(
     template_path: Path,
     cfg: OpampConfig,
 ) -> str:
-    """Render ngspice common-mode AC netlist (``ACM = Aol / CMRR_linear``)."""
+    """Render ngspice common-mode AC netlist (``ACM = Aol / CMRR * (1+s/wp_cmrr)/(1+s/wp_hf)``)."""
     text = template_path.read_text(encoding="utf-8")
     a0 = max(cfg.a0_linear, 1.0)
     cmrr_linear = max(cfg.cmrr_linear, 1.0)
@@ -176,13 +238,17 @@ def render_ngspice_cm_netlist(
     wp = dominant_pole_rad_s(cfg)
     clp_f = _CLP_REF_F
     rlp_ohm = 1.0 / (wp * clp_f)
-    fp2_block, fz_block, out_node = _ngspice_fp2_fz_blocks(cfg)
+    fp2_block, fz_block, mid_node = _ngspice_fp2_fz_blocks(cfg)
+    fp3_block, post_fp3 = _ngspice_fp3_block(cfg, mid_node)
+    cmrr_pole_block, out_node = _ngspice_cmrr_pole_block(cfg, post_fp3)
     replacements = {
         "a0_db": str(cfg.a0_db),
         "gbw_hz": _spectre_value(cfg.gbw_hz),
         "fp2_hz": _spectre_value(cfg.fp2_hz),
+        "fp3_hz": _spectre_value(cfg.fp3_hz),
         "fz_hz": _spectre_value(cfg.fz_hz),
         "cmrr_db": str(cfg.cmrr_db),
+        "cmrr_pole_hz": _spectre_value(cfg.cmrr_pole_hz),
         "rin_ohm": _spectre_value(cfg.rin_ohm),
         "rout_ohm": _spectre_value(cfg.rout_ohm),
         "a0_linear": _spectre_value(a0),
@@ -194,7 +260,8 @@ def render_ngspice_cm_netlist(
     }
     text = _apply_ngspice_param_replacements(text, replacements)
     return (
-        text.replace("PLACEHOLDER_A0", _spectre_value(a0))
+        text.replace("PLACEHOLDER_CMRR_POLE_BLOCK", cmrr_pole_block)
+        .replace("PLACEHOLDER_A0", _spectre_value(a0))
         .replace("PLACEHOLDER_CMRR", _spectre_value(cmrr_linear))
         .replace("PLACEHOLDER_ACM", _spectre_value(acm_gain))
         .replace("PLACEHOLDER_WP", _spectre_value(wp))
@@ -202,7 +269,11 @@ def render_ngspice_cm_netlist(
         .replace("PLACEHOLDER_CLP", _spectre_value(clp_f))
         .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
         .replace("PLACEHOLDER_FZ_BLOCK", fz_block)
+        .replace("PLACEHOLDER_FP3_BLOCK", fp3_block)
         .replace("PLACEHOLDER_OUT_NODE", out_node)
+        .replace("PLACEHOLDER_DEC", str(cfg.sweep.points_per_decade))
+        .replace("PLACEHOLDER_FSTART", _spectre_value(cfg.sweep.f_start_hz))
+        .replace("PLACEHOLDER_FSTOP", _spectre_value(cfg.sweep.f_stop_hz))
     )
 
 
@@ -211,6 +282,7 @@ def run_ngspice_ac(
     output_dir: Path,
     *,
     template_name: str = "ac_open_loop.cir",
+    csv_name: str | None = "ac_bode.csv",
 ) -> NgspiceAcResult:
     """Run ngspice AC and export Bode data to CSV."""
     repo = package_root()
@@ -225,7 +297,7 @@ def run_ngspice_ac(
     log_path = logs_dir / f"ngspice_{template_name.replace('.cir', '')}.log"
     wrdata_name = "ac_bode.raw" if "ac_open" in template_name else "stb_bode.raw"
     wrdata_path = ng_dir / wrdata_name
-    csv_path = output_dir / "ac_bode.csv"
+    csv_path = output_dir / csv_name if csv_name is not None else None
 
     executable = find_ngspice_executable()
     completed = subprocess.run(
@@ -245,12 +317,13 @@ def run_ngspice_ac(
         raise RuntimeError(msg)
 
     bode = read_ngspice_ac_wrdata(wrdata_path)
-    write_bode_csv(
-        csv_path,
-        bode["frequency_hz"],
-        bode["gain_db"],
-        bode["phase_deg"],
-    )
+    if csv_path is not None:
+        write_bode_csv(
+            csv_path,
+            bode["frequency_hz"],
+            bode["gain_db"],
+            bode["phase_deg"],
+        )
     return NgspiceAcResult(
         netlist_path=netlist_path,
         wrdata_path=wrdata_path,
@@ -278,10 +351,35 @@ def simulate_ac_ngspice(
     cfg: OpampConfig,
     output_dir: Path,
     noise: OpampNoiseConfig | None = None,
+    *,
+    csv_name: str | None = "ac_bode.csv",
 ) -> AcSimulationResult:
     """Run open-loop AC in ngspice and return aligned metrics."""
     _ = noise
-    artifacts = run_ngspice_ac(cfg, output_dir)
+    artifacts = run_ngspice_ac(cfg, output_dir, csv_name=csv_name)
+    bode = read_ngspice_ac_wrdata(artifacts.wrdata_path)
+    return ngspice_ac_to_simulation_result(
+        bode["frequency_hz"],
+        bode["gain_db"],
+        bode["phase_deg"],
+    )
+
+
+def simulate_stb_ngspice(
+    cfg: OpampConfig,
+    output_dir: Path,
+    noise: OpampNoiseConfig | None = None,
+    *,
+    csv_name: str | None = "stb_bode.csv",
+) -> AcSimulationResult:
+    """Run loop-gain STB in ngspice using ``stb_loop.cir``."""
+    _ = noise
+    artifacts = run_ngspice_ac(
+        cfg,
+        output_dir,
+        template_name="stb_loop.cir",
+        csv_name=csv_name,
+    )
     bode = read_ngspice_ac_wrdata(artifacts.wrdata_path)
     return ngspice_ac_to_simulation_result(
         bode["frequency_hz"],
@@ -361,19 +459,23 @@ def try_cmrr_from_ngspice(
     )
 
 
-_CPS_REF_F = 1.0e-12
+_RPS_REF_OHM = 1.0e3
+_CHF_REF_F = 1.0e-12
 
 
 def render_ngspice_psrr_netlist(
     template_path: Path,
     cfg: OpampConfig,
 ) -> str:
-    """Render an ngspice PSRR netlist with single-pole supply feedthrough."""
+    """Render an ngspice PSRR netlist with proper zero roll-off supply feedthrough."""
     text = template_path.read_text(encoding="utf-8")
     psrr_linear = max(cfg.psrr_linear, 1.0)
-    wp_psrr = 2.0 * np.pi * max(cfg.psrr_pole_hz, 1.0e-30)
-    cps_f = _CPS_REF_F
-    rps_ohm = 1.0 / (wp_psrr * cps_f)
+    wp_psrr = 2.0 * np.pi * cfg.psrr_pole_hz if cfg.psrr_pole_hz > 0.0 else 1.0e30
+    rps_ohm = _RPS_REF_OHM
+    cps_f = 1.0 / (wp_psrr * rps_ohm) if cfg.psrr_pole_hz > 0.0 else 1.0e-30
+    wp_hf = 2.0 * np.pi * PSRR_HF_CLAMP_HZ
+    chf_f = _CHF_REF_F
+    rhf_ohm = 1.0 / (wp_hf * chf_f)
     psrr_inv = 1.0 / psrr_linear
     replacements = {
         "psrr_db": str(cfg.psrr_db),
@@ -384,6 +486,8 @@ def render_ngspice_psrr_netlist(
         "wp_psrr_rad_s": _spectre_value(wp_psrr),
         "rps_ohm": _spectre_value(rps_ohm),
         "cps_f": _spectre_value(cps_f),
+        "rhf_ohm": _spectre_value(rhf_ohm),
+        "chf_f": _spectre_value(chf_f),
     }
     for key, val in replacements.items():
         text = re.sub(
@@ -398,6 +502,8 @@ def render_ngspice_psrr_netlist(
         .replace("PLACEHOLDER_WP_PSRR", _spectre_value(wp_psrr))
         .replace("PLACEHOLDER_RPS", _spectre_value(rps_ohm))
         .replace("PLACEHOLDER_CPS", _spectre_value(cps_f))
+        .replace("PLACEHOLDER_RHF", _spectre_value(rhf_ohm))
+        .replace("PLACEHOLDER_CHF", _spectre_value(chf_f))
         .replace("PLACEHOLDER_DEC", str(cfg.sweep.points_per_decade))
         .replace("PLACEHOLDER_FSTART", _spectre_value(cfg.sweep.f_start_hz))
         .replace("PLACEHOLDER_FSTOP", _spectre_value(cfg.sweep.f_stop_hz))
@@ -509,7 +615,7 @@ def render_ngspice_noise_netlist(
     cfg: OpampConfig,
     noise: OpampNoiseConfig,
 ) -> str:
-    """Render ngspice open-loop noise netlist (``.noise`` + AC)."""
+    """Render ngspice open-loop noise netlist (``.noise`` + AC with FP2/FP3/FZ)."""
     text = template_path.read_text(encoding="utf-8")
     a0 = max(cfg.a0_linear, 1.0)
     wp = dominant_pole_rad_s(cfg)
@@ -517,9 +623,14 @@ def render_ngspice_noise_netlist(
     rlp_ohm = 1.0 / (wp * clp_f)
     en_white = noise.en_white_v_per_sqrt_hz if noise.enabled else 0.0
     rn_white = (en_white * en_white) / _boltzmann_kT_v2_per_hz() if en_white > 0.0 else 1.0e-6
+    fp2_block, fz_block, mid_node = _ngspice_fp2_fz_blocks(cfg, noiseless_r=True)
+    fp3_block, out_node = _ngspice_fp3_block(cfg, mid_node, noiseless_r=True)
     replacements = {
         "a0_db": str(cfg.a0_db),
         "gbw_hz": _spectre_value(cfg.gbw_hz),
+        "fp2_hz": _spectre_value(cfg.fp2_hz),
+        "fp3_hz": _spectre_value(cfg.fp3_hz),
+        "fz_hz": _spectre_value(cfg.fz_hz),
         "rin_ohm": _spectre_value(cfg.rin_ohm),
         "rout_ohm": _spectre_value(cfg.rout_ohm),
         "en_white": _spectre_value(en_white),
@@ -529,19 +640,17 @@ def render_ngspice_noise_netlist(
         "clp_f": _spectre_value(clp_f),
         "rn_white": _spectre_value(rn_white),
     }
-    for key, val in replacements.items():
-        text = re.sub(
-            rf"^\.param\s+{key}=.*$",
-            f".param {key}={val}",
-            text,
-            flags=re.MULTILINE,
-        )
+    text = _apply_ngspice_param_replacements(text, replacements)
     return (
         text.replace("PLACEHOLDER_A0", _spectre_value(a0))
         .replace("PLACEHOLDER_WP", _spectre_value(wp))
         .replace("PLACEHOLDER_RLP", _spectre_value(rlp_ohm))
         .replace("PLACEHOLDER_CLP", _spectre_value(clp_f))
         .replace("PLACEHOLDER_RN", _spectre_value(rn_white))
+        .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
+        .replace("PLACEHOLDER_FZ_BLOCK", fz_block)
+        .replace("PLACEHOLDER_FP3_BLOCK", fp3_block)
+        .replace("PLACEHOLDER_OUT_NODE", out_node)
         .replace("PLACEHOLDER_DEC", str(cfg.sweep.points_per_decade))
         .replace("PLACEHOLDER_FSTART", _spectre_value(cfg.sweep.f_start_hz))
         .replace("PLACEHOLDER_FSTOP", _spectre_value(cfg.sweep.f_stop_hz))
@@ -612,12 +721,12 @@ def merge_engine_noise_spectrum(
     log_f = np.log10(np.maximum(frequency_hz.astype(np.float64), 1.0e-30))
     log_native = np.log10(np.maximum(native_frequency_hz.astype(np.float64), 1.0e-30))
     native_interp = np.interp(log_f, log_native, native_onoise.astype(np.float64))
+    a_mag = _interp_gain_linear(frequency_hz, ac_frequency_hz, gain_db)
+    white_out = noise.en_white_v_per_sqrt_hz * a_mag
     native_peak = float(np.nanmax(native_interp))
-    ac_peak = float(np.nanmax(ac_merge))
-    ratio = native_peak / max(ac_peak, 1.0e-30)
-    if 0.5 <= ratio <= 2.0:
+    white_peak = float(np.nanmax(white_out))
+    if white_peak > 0.0 and 0.5 <= (native_peak / white_peak) <= 2.0:
         flicker = flicker_voltage_density(frequency_hz, noise)
-        a_mag = _interp_gain_linear(frequency_hz, ac_frequency_hz, gain_db)
         flicker_out = flicker * a_mag
         merged = np.sqrt(native_interp**2 + flicker_out**2).astype(np.float64)
         return merged, "native_noise_merge"
@@ -688,7 +797,7 @@ def simulate_noise_ngspice(
         cfg.sweep.f_stop_hz,
         cfg.sweep.points_per_decade,
     )
-    spectrum, _ = merge_engine_noise_spectrum(
+    spectrum, merge_source = merge_engine_noise_spectrum(
         cfg,
         noise,
         frequency_hz=frequency_hz,
@@ -702,6 +811,7 @@ def simulate_noise_ngspice(
         frequency_hz=frequency_hz,
         noise_v_per_sqrt_hz=spectrum,
         metrics=metrics,
+        source="ngspice_noise_merge" if merge_source != "native_noise_merge" else "ngspice_native_noise_merge",
     )
 
 
@@ -908,7 +1018,21 @@ def render_ngspice_slew_netlist(
     """Render ngspice unity-gain follower slew transient netlist."""
     gm = 2.0 * math.pi * cfg.gbw_hz
     slew_pos = abs(cfg.slew_pos_vps)
-    slew_neg = cfg.slew_neg_vps if cfg.slew_neg_vps < 0.0 else -abs(cfg.slew_neg_vps)
+    slew_neg_mag = abs(cfg.slew_neg_vps)
+    slew_neg = -slew_neg_mag
+    if slew_pos >= 1.0e15 and slew_neg_mag >= 1.0e15:
+        bs_expr = f"{_spectre_value(gm)}*(V(vin)-V(n))"
+    else:
+        vsat_pos = max(slew_pos / gm, 1.0e-6)
+        vsat_neg = max(slew_neg_mag / gm, 1.0e-6)
+        if math.isclose(slew_pos, slew_neg_mag, rel_tol=1.0e-9):
+            bs_expr = f"{_spectre_value(slew_pos)}*tanh((V(vin)-V(n))/{_spectre_value(vsat_pos)})"
+        else:
+            bs_expr = (
+                f"(V(vin)-V(n) >= 0) ? "
+                f"({_spectre_value(slew_pos)}*tanh((V(vin)-V(n))/{_spectre_value(vsat_pos)})) : "
+                f"({_spectre_value(slew_neg_mag)}*tanh((V(vin)-V(n))/{_spectre_value(vsat_neg)}))"
+            )
     return (
         template_path.read_text(encoding="utf-8")
         .replace("PLACEHOLDER_VCM", _spectre_value(cfg.vcm_v))
@@ -921,6 +1045,7 @@ def render_ngspice_slew_netlist(
         .replace("PLACEHOLDER_TSTOP", _spectre_value(duration_s))
         .replace("PLACEHOLDER_TSTEP", _spectre_value(dt_s))
         .replace("PLACEHOLDER_GM", _spectre_value(gm))
+        .replace("PLACEHOLDER_BS_EXPR", bs_expr)
         .replace("PLACEHOLDER_WRDATA", wrdata_name)
     )
 
@@ -1147,36 +1272,3 @@ def simulate_thd_ngspice(
         freq_hz,
     )
     return sine, thd
-
-
-def run_ngspice_tran_stub(
-    cfg: OpampConfig,
-    output_dir: Path,
-    *,
-    template_name: str,
-    log_name: str,
-) -> Path:
-    """Run a minimal ngspice TRAN stub (``.op`` only) to validate the toolchain."""
-    repo = package_root()
-    template = repo / "testbench" / "ngspice" / template_name
-    ng_dir = output_dir / "ngspice"
-    logs_dir = output_dir / "logs"
-    ng_dir.mkdir(parents=True, exist_ok=True)
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    netlist_path = ng_dir / template_name
-    netlist_path.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
-    log_path = logs_dir / log_name
-    executable = find_ngspice_executable()
-    completed = subprocess.run(
-        [executable, "-b", netlist_path.name],
-        cwd=ng_dir,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
-    if completed.returncode != 0:
-        msg = f"ngspice TRAN stub failed with code {completed.returncode}; see {log_path}"
-        raise RuntimeError(msg)
-    _ = cfg
-    return log_path

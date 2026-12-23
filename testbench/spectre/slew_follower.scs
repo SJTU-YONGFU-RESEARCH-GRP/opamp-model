@@ -1,21 +1,47 @@
-// Unity-gain follower slew — Spectre behavioral macromodel (Python tran.py parity).
+// Unity-gain follower slew — Cadence Spectre + configurable_opamp.va.
+//
+// Instantiates configurable_opamp.va in unity-gain feedback with anti-windup
+// tanh slew limiting (SR_V_PER_S / SR_NEG_V_PER_S) and higher-order poles/zero.
 //
 // Run via: python scripts/run_slew.py --simulator spectre
 
 simulator lang=spectre
 
-parameters vcm=PLACEHOLDER_VCM
-parameters step_v=PLACEHOLDER_STEP
-parameters tstop=PLACEHOLDER_TSTOP
-parameters tstep=PLACEHOLDER_TSTEP
-parameters pulse_period=PLACEHOLDER_PULSE_PERIOD
+include "./testbench/spectre/opamp_include.scs"
 
+parameters vdd_v=1.8
+parameters vss_v=0
+parameters vcm=0.9
+parameters step_v=0.8
+parameters a0_db=80
+parameters gbw_hz=10Meg
+parameters fp2_hz=0
+parameters fp3_hz=0
+parameters fz_hz=0
+parameters sr_pos=10Meg
+parameters sr_neg=10Meg
+parameters voh_drop_v=0
+parameters vol_drop_v=0
+parameters vsw_high=1
+parameters vsw_low=-1
+parameters rout_ohm=100
+parameters tstop=2u
+parameters tstep=1n
+parameters pulse_period=8u
+
+VDD (vdd 0) vsource dc=vdd_v
+VSS (vss 0) vsource dc=vss_v
 VIN (vin 0) vsource type=pulse val0=vcm val1=vcm+step_v period=pulse_period rise=1p fall=1p width=tstop
-Bs (0 n) bsource i=PLACEHOLDER_BS_EXPR
-Cn (n 0) capacitor c=1 ic=vcm
-Rgnd (n 0) resistor r=1e12
-Eout (out 0 n 0) vcvs gain=1
-ROUT (out 0) resistor r=100
+
+XOP (vin out_core out_core vdd vss) configurable_opamp \
+    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
+    CMRR_DB=200 PSRR_DB=200 \
+    SR_V_PER_S=sr_pos SR_NEG_V_PER_S=sr_neg \
+    VOH_DROP_V=voh_drop_v VOL_DROP_V=vol_drop_v \
+    ROUT_OHM=rout_ohm COUT_F=0 ENABLE_NOISE=0
+
+Bclp (out 0) bsource v=min(max(v(out_core), vsw_low), vsw_high)
+ROUT (out 0) resistor r=rout_ohm
 
 save out
-tran tran stop=tstop step=tstep
+tran tran stop=tstop maxstep=tstep

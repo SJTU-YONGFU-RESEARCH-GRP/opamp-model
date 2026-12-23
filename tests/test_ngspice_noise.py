@@ -23,8 +23,8 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_render_noise_netlist_has_noise_and_ac() -> None:
-    """Rendered noise netlist includes .noise, .ac, and thermal input resistor."""
-    cfg = OpampConfig(gbw_hz=2.0e6)
+    """Rendered noise netlist includes .noise, .ac, isolated thermal Rn, and FP2/FP3/FZ."""
+    cfg = OpampConfig(gbw_hz=2.0e6, fp2_hz=40.0e6, fp3_hz=100.0e6, fz_hz=20.0e6)
     noise = OpampNoiseConfig(
         en_white_v_per_sqrt_hz=3.0e-9,
         en_flicker_1hz_v_per_sqrt_hz=30.0e-9,
@@ -33,9 +33,12 @@ def test_render_noise_netlist_has_noise_and_ac() -> None:
     text = render_ngspice_noise_netlist(template, cfg, noise)
     assert ".noise V(out)" in text
     assert ".ac dec" in text
-    assert "Rn inp inn" in text
-    assert "Eaux n1 0 inp inn" in text
-    assert "OpampNoiseConfig" in text or "flicker" in text.lower()
+    assert "Rn n_noi 0" in text
+    assert "Evn inp_eff inp n_noi 0 1" in text
+    assert "Eaux n1 0 inp_eff inn" in text
+    assert "Rfp2 n2 n3" in text
+    assert "Rfp3 n4 n5" in text
+    assert "Bfz n4 0 V=laplace" in text
     assert "wrdata noise_spectrum.raw" in text
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -62,3 +64,23 @@ def test_cmrr_from_aol_and_acm_matches_macromodel() -> None:
     assert paired["source"] == "cmrr_bench"
     assert paired["cmrr_dc_db"] == pytest.approx(reference["cmrr_dc_db"], abs=0.05)
     assert paired["cmrr_db"][20] == pytest.approx(reference["cmrr_db"][20], abs=0.05)
+
+
+def test_ngspice_ac_custom_csv_name_preserves_ac_bode_csv(tmp_path: Path) -> None:
+    """Passing csv_name=None or custom name does not overwrite existing ac_bode.csv."""
+    import shutil
+    from opamp_model.ngspice_engine import simulate_ac_ngspice
+
+    if shutil.which("ngspice") is None and shutil.which("ngspice-shared") is None:
+        pytest.skip("ngspice not on PATH")
+
+    sentinel = tmp_path / "ac_bode.csv"
+    sentinel.write_text("SENTINEL_AC_BODE\n", encoding="utf-8")
+
+    cfg = OpampConfig(a0_db=60.0, gbw_hz=1.0e6, fp2_hz=200.0e6)
+    simulate_ac_ngspice(cfg, tmp_path, csv_name=None)
+    assert sentinel.read_text(encoding="utf-8") == "SENTINEL_AC_BODE\n"
+
+    simulate_ac_ngspice(cfg, tmp_path, csv_name="ac_comp_bode.csv")
+    assert sentinel.read_text(encoding="utf-8") == "SENTINEL_AC_BODE\n"
+    assert (tmp_path / "ac_comp_bode.csv").is_file()

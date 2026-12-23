@@ -77,8 +77,10 @@ def test_engine_report_links_benches(tmp_path: Path) -> None:
     assert "[STB loop gain](STB_REPORT.md)" in text
 
 
-def test_engine_report_shows_tran_scaffold_note(tmp_path: Path) -> None:
-    """REPORT.md notes when TRAN curves come from the Python macromodel."""
+def test_engine_report_hides_tran_scaffold_note_for_native_engines(tmp_path: Path) -> None:
+    """REPORT.md omits legacy TRAN scaffold warning when metrics are native SPICE."""
+    from opamp_model.metrics import write_metrics_json
+
     cfg = OpampConfig()
     noise = OpampNoiseConfig()
     report = build_metrics_report(
@@ -88,20 +90,52 @@ def test_engine_report_shows_tran_scaffold_note(tmp_path: Path) -> None:
         slew_pos_measured=5e6,
         slew_neg_measured=-5e6,
     )
+    write_metrics_json(tmp_path / "opamp_metrics.json", report)
     slew_svg = tmp_path / "slew.svg"
     slew_svg.write_text("<svg></svg>", encoding="utf-8")
-    write_slew_report(
+    slew_md = write_slew_report(
         tmp_path,
         engine="ngspice",
         cfg=cfg,
         report=report,
         slew_svg=slew_svg,
     )
+    assert "TRAN scaffold" not in slew_md.read_text(encoding="utf-8")
     engine_md = write_engine_report(tmp_path, engine="ngspice")
     assert engine_md is not None
     text = engine_md.read_text(encoding="utf-8")
-    assert "TRAN scaffold" in text
+    assert "TRAN scaffold" not in text
     assert "[TRAN slew rate](SLEW_REPORT.md)" in text
+
+
+def test_engine_report_shows_tran_scaffold_note_only_when_scaffold_source(tmp_path: Path) -> None:
+    """REPORT.md shows TRAN scaffold note only if a metric has source=='tran_scaffold'."""
+    from opamp_model.metrics import write_metrics_json
+
+    cfg = OpampConfig()
+    noise = OpampNoiseConfig()
+    report = build_metrics_report(
+        cfg,
+        noise,
+        engine="ngspice",
+        slew_pos_measured=5e6,
+        slew_neg_measured=-5e6,
+    )
+    report["large_signal"]["slew_pos_vps"]["source"] = "tran_scaffold"
+    write_metrics_json(tmp_path / "opamp_metrics.json", report)
+    slew_svg = tmp_path / "slew.svg"
+    slew_svg.write_text("<svg></svg>", encoding="utf-8")
+    slew_md = write_slew_report(
+        tmp_path,
+        engine="ngspice",
+        cfg=cfg,
+        report=report,
+        slew_svg=slew_svg,
+    )
+    assert "TRAN scaffold" in slew_md.read_text(encoding="utf-8")
+    engine_md = write_engine_report(tmp_path, engine="ngspice")
+    assert engine_md is not None
+    assert "TRAN scaffold" in engine_md.read_text(encoding="utf-8")
 
 
 def test_preserve_metrics_sections_keeps_ac() -> None:

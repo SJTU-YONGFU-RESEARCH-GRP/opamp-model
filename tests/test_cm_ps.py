@@ -70,20 +70,21 @@ def test_psrr_dc_matches_config() -> None:
     assert result["psrr_dc_db"] == pytest.approx(cfg.psrr_db, abs=0.01)
 
 
-def test_psrr_improves_above_pole() -> None:
-    """Feedthrough rolls off above the pole, so reported PSRR rises in dB."""
+def test_psrr_rolls_off_above_pole() -> None:
+    """Supply feedthrough rises (+20 dB/dec) above corner, so PSRR rolls off (-20 dB/dec)."""
     cfg = OpampConfig(psrr_db=90.0, psrr_pole_hz=1.0e3)
     f = np.array([10.0, 10.0e3, 10.0e6])
     psrr_db = psrr_db_from_transfer(psrr_transfer(cfg, f))
-    assert psrr_db[0] == pytest.approx(cfg.psrr_db, abs=0.01)
-    assert psrr_db[-1] > psrr_db[0] + 10.0
+    assert psrr_db[0] == pytest.approx(cfg.psrr_db, abs=0.05)
+    assert psrr_db[1] == pytest.approx(cfg.psrr_db - 20.0, abs=0.1)
+    assert psrr_db[-1] < psrr_db[0] - 60.0
 
 
 def test_psrr_pole_frequency_scaling() -> None:
-    """Higher pole frequency keeps feedthrough (and PSRR at DC) valid to higher f."""
+    """Higher corner frequency keeps supply feedthrough lower (better PSRR) at mid-band."""
     cfg_low = OpampConfig(psrr_db=80.0, psrr_pole_hz=100.0)
     cfg_high = OpampConfig(psrr_db=80.0, psrr_pole_hz=10.0e3)
     f_test = 1.0e3
     h_low = abs(psrr_transfer(cfg_low, np.array([f_test]))[0])
     h_high = abs(psrr_transfer(cfg_high, np.array([f_test]))[0])
-    assert h_high > h_low
+    assert h_low > h_high

@@ -108,14 +108,16 @@ def _psrr_metric_source(engine: str) -> str:
     return "psrr_macromodel"
 
 
-def _noise_metric_source(engine: str) -> str:
+def _noise_metric_source(engine: str, *, noise_source: str | None = None) -> str:
     """Provenance for simulated noise scalars."""
+    if noise_source:
+        return noise_source
     if engine == "python":
         return "python_macromodel"
     if engine == "ngspice":
         return "ngspice_noise_merge"
     if engine == "spectre":
-        return "spectre_noise_merge"
+        return "spectre_noise_psf"
     return "python_macromodel"
 
 
@@ -190,6 +192,28 @@ def build_impedance_entries(cfg: OpampConfig, *, freq_hz: float = 1.0) -> dict[s
     }
 
 
+def _interp_psrr_at_freq(
+    frequency_hz: np.ndarray,
+    psrr_db: np.ndarray,
+    target_hz: float,
+) -> float | None:
+    """Interpolate PSRR (dB) at ``target_hz`` in log-frequency space."""
+    if len(frequency_hz) == 0 or len(psrr_db) == 0:
+        return None
+    if len(frequency_hz) == 1:
+        return float(psrr_db[0])
+    f = np.asarray(frequency_hz, dtype=np.float64)
+    y = np.asarray(psrr_db, dtype=np.float64)
+    target = float(np.clip(target_hz, f[0], f[-1]))
+    return float(
+        np.interp(
+            np.log10(max(target, 1.0e-30)),
+            np.log10(np.maximum(f, 1.0e-30)),
+            y,
+        )
+    )
+
+
 def build_cmrr_psrr_entries(
     cfg: OpampConfig,
     *,
@@ -201,6 +225,11 @@ def build_cmrr_psrr_entries(
     cmrr_dc = cmrr_result["cmrr_dc_db"] if cmrr_result else None
     acm_dc = float(cmrr_result["acm_db"][0]) if cmrr_result and len(cmrr_result["acm_db"]) else None
     psrr_dc = psrr_result["psrr_dc_db"] if psrr_result else None
+    psrr_hf: float | None = None
+    if psrr_result is not None and len(psrr_result["frequency_hz"]) > 0:
+        f_arr = psrr_result["frequency_hz"]
+        f_hf_target = 100.0 * cfg.psrr_pole_hz if cfg.psrr_pole_hz > 0.0 else float(f_arr[-1])
+        psrr_hf = _interp_psrr_at_freq(f_arr, psrr_result["psrr_db"], f_hf_target)
 
     ac_source = _ac_metric_source(engine)
     cmrr_status = "reported" if cmrr_result is not None else "param"
@@ -217,6 +246,12 @@ def build_cmrr_psrr_entries(
     return {
         "cmrr_db": _metric(cmrr_value, unit="dB", status=cmrr_status, source=cmrr_source),
         "psrr_db": _metric(psrr_value, unit="dB", status=psrr_status, source=psrr_source),
+        "psrr_hf_db": _metric(
+            psrr_hf,
+            unit="dB",
+            status="reported" if psrr_hf is not None else "planned",
+            source=_psrr_metric_source(engine) if psrr_hf is not None else "run_psrr.py",
+        ),
         "acm_db": _metric(
             acm_dc,
             unit="dB",
@@ -241,7 +276,10 @@ def build_noise_entries(
 ) -> dict[str, MetricEntry]:
     """Noise scalars from config and optional ``run_noise.py`` simulation."""
     _ = cfg
-    sim_source = _noise_metric_source(engine)
+    sim_source = _noise_metric_source(
+        engine,
+        noise_source=noise_result.get("source") if noise_result is not None else None,
+    )
     corner_hz = flicker_corner_frequency(noise)
     en_flicker_1hz = float(
         flicker_voltage_density(np.array([1.0]), noise)[0]

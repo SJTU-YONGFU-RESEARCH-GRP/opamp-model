@@ -31,14 +31,35 @@ class OpampConfig:
     a0_db: float = 80.0
     gbw_hz: float = 10.0e6
     fp2_hz: float = 0.0
+    fp3_hz: float = 0.0
     fz_hz: float = 0.0
     cmrr_db: float = 90.0
+    cmrr_pole_hz: float = 0.0
     psrr_db: float = 80.0
     psrr_pole_hz: float = 100.0
+    psrr_minus_db: float = 0.0
+    psrr_minus_pole_hz: float = 0.0
     rin_ohm: float = 1.0e12
     cin_f: float = 1.0e-12
+    rcm_ohm: float = 0.0
+    ccm_f: float = 0.0
     rout_ohm: float = 100.0
     cout_f: float = 2.0e-12
+    vos_v: float = 0.0
+    ib_a: float = 0.0
+    ios_a: float = 0.0
+    iq_a: float = 0.0
+    isc_a: float = 0.0
+    enable_internal_rout: bool = False
+    voh_drop_v: float = 0.0
+    vol_drop_v: float = 0.0
+    enable_temp_drift: bool = False
+    tnom_c: float = 25.0
+    vos_tc_v_per_c: float = 0.0
+    sr_tc_per_c: float = 0.0
+    isc_tc_per_c: float = 0.0
+    cmrr_tc_db_per_c: float = 0.0
+    psrr_tc_db_per_c: float = 0.0
     vswing_high_v: float = 1.0
     vswing_low_v: float = -1.0
     icl_max_a: float = 10.0e-3
@@ -64,8 +85,15 @@ class OpampConfig:
 
     @property
     def psrr_linear(self) -> float:
-        """Return power-supply rejection ratio (V/V)."""
+        """Return positive power-supply rejection ratio (V/V)."""
         return 10.0 ** (self.psrr_db / 20.0)
+
+    @property
+    def psrr_minus_linear(self) -> float:
+        """Return negative power-supply rejection ratio (V/V); 1e30 when disabled."""
+        if self.psrr_minus_db <= 0.0:
+            return 1.0e30
+        return 10.0 ** (self.psrr_minus_db / 20.0)
 
 
 @dataclass(frozen=True)
@@ -80,6 +108,7 @@ class OpampNoiseConfig:
     bias_current_a: float = 0.0
     in_white_a_per_sqrt_hz: float = 0.0
     in_flicker_1hz_a_per_sqrt_hz: float = 0.0
+    in_flicker_ef: float = 1.0
     noise_seed: int = 1
 
     def __init__(
@@ -93,6 +122,7 @@ class OpampNoiseConfig:
         bias_current_a: float = 0.0,
         in_white_a_per_sqrt_hz: float = 0.0,
         in_flicker_1hz_a_per_sqrt_hz: float | object = _UNSET,
+        in_flicker_ef: float = 1.0,
         noise_seed: int = 1,
         en_flicker_at_1hz_v_per_sqrt_hz: float | object = _UNSET,
         en_flicker_corner_hz: float | object = _UNSET,
@@ -101,6 +131,7 @@ class OpampNoiseConfig:
     ) -> None:
         """Build noise config; legacy flicker kwargs preserve prior spectra."""
         ef = float(en_flicker_ef)
+        in_ef = float(in_flicker_ef)
         if en_flicker_1hz_v_per_sqrt_hz is not _UNSET:
             en_1hz = float(en_flicker_1hz_v_per_sqrt_hz)
         elif en_flicker_at_1hz_v_per_sqrt_hz is not _UNSET:
@@ -114,6 +145,8 @@ class OpampNoiseConfig:
         elif en_flicker_corner_hz is not _UNSET:
             corner = float(en_flicker_corner_hz)
             en_1hz = en_white_v_per_sqrt_hz * corner ** (ef / 2.0)
+        elif kf > 0.0:
+            en_1hz = 0.0
         else:
             en_1hz = 50.0e-9
 
@@ -126,7 +159,7 @@ class OpampNoiseConfig:
                 if in_flicker_corner_hz is _UNSET
                 else float(in_flicker_corner_hz)
             )
-            in_1hz = at_1hz * corner ** (ef / 2.0)
+            in_1hz = at_1hz * corner ** (in_ef / 2.0)
         else:
             in_1hz = 0.0
 
@@ -138,6 +171,7 @@ class OpampNoiseConfig:
         object.__setattr__(self, "bias_current_a", bias_current_a)
         object.__setattr__(self, "in_white_a_per_sqrt_hz", in_white_a_per_sqrt_hz)
         object.__setattr__(self, "in_flicker_1hz_a_per_sqrt_hz", in_1hz)
+        object.__setattr__(self, "in_flicker_ef", in_ef)
         object.__setattr__(self, "noise_seed", noise_seed)
 
     @property

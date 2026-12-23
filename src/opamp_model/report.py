@@ -277,7 +277,7 @@ def write_thd_report(
     """Write ``THD_REPORT.md`` with waveform, spectrum, and distortion metrics."""
     path = output_dir / "THD_REPORT.md"
     engine_label = resolve_engine_label(engine)
-    scaffold = _tran_scaffold_note(engine)
+    scaffold = _tran_scaffold_note(engine, report=report)
     lines = [
         "# THD / large-signal sine bench",
         "",
@@ -361,7 +361,7 @@ def write_slew_report(
     path = output_dir / "SLEW_REPORT.md"
     engine_label = resolve_engine_label(engine)
     ls = report["large_signal"]
-    scaffold = _tran_scaffold_note(engine)
+    scaffold = _tran_scaffold_note(engine, report=report)
     lines = [
         "# TRAN slew-rate bench",
         "",
@@ -480,9 +480,26 @@ def write_ac_comp_report(
     return path
 
 
-def _tran_scaffold_note(engine: str) -> str:
-    """Explain when TRAN curves still come from the Python macromodel."""
-    if engine == "python":
+def _has_tran_scaffold(report: OpampMetricsReport | None) -> bool:
+    """Return True only when a large-signal metric reports ``source == 'tran_scaffold'``."""
+    if report is None:
+        return False
+    large_signal = report.get("large_signal")
+    if not isinstance(large_signal, dict):
+        return False
+    return any(
+        isinstance(entry, dict) and entry.get("source") == "tran_scaffold"
+        for entry in large_signal.values()
+    )
+
+
+def _tran_scaffold_note(
+    engine: str,
+    *,
+    report: OpampMetricsReport | None = None,
+) -> str:
+    """Explain when TRAN curves still come from a legacy scaffold stub."""
+    if engine == "python" or not _has_tran_scaffold(report):
         return ""
     return (
         f"- **TRAN scaffold:** `{engine}` runs a minimal netlist (`.op` only); "
@@ -674,7 +691,7 @@ def preserve_metrics_sections(
 
 
 def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
-    """Write top-level ``REPORT.md`` linking AC/STB reports and figures."""
+    """Write top-level ``REPORT.md`` linking bench reports and figures."""
     ac_report = output_dir / "AC_REPORT.md"
     stb_report = output_dir / "STB_REPORT.md"
     psrr_report = output_dir / "PSRR_REPORT.md"
@@ -682,6 +699,7 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
     slew_report = output_dir / "SLEW_REPORT.md"
     thd_report = output_dir / "THD_REPORT.md"
     tia_report = output_dir / "TIA_REPORT.md"
+    gm_report = output_dir / "GM_AC_REPORT.md"
     ac_comp_report = output_dir / "AC_COMP_REPORT.md"
     if (
         not ac_report.is_file()
@@ -691,12 +709,15 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
         and not slew_report.is_file()
         and not thd_report.is_file()
         and not tia_report.is_file()
+        and not gm_report.is_file()
         and not ac_comp_report.is_file()
     ):
         return None
 
+    metrics_path = output_dir / "opamp_metrics.json"
+    metrics_report = read_metrics_json(metrics_path) if metrics_path.is_file() else None
     engine_label = resolve_engine_label(engine)
-    scaffold = _tran_scaffold_note(engine)
+    scaffold = _tran_scaffold_note(engine, report=metrics_report)
     lines = [
         f"# opamp-model — {engine_label}",
         "",
@@ -730,27 +751,38 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
         lines.append("- [THD](THD_REPORT.md)")
     if tia_report.is_file():
         lines.append("- [TIA AC](TIA_REPORT.md)")
+    if gm_report.is_file():
+        lines.append("- [Gm AC](GM_AC_REPORT.md)")
     lines.extend(["", "## Figures", ""])
     for name, caption in (
-        ("ac_bode.svg", "Open-loop Bode"),
-        ("ac_comp.svg", "Gain peaking near GBW"),
-        ("impedance.svg", "Impedance"),
-        ("cmrr.svg", "ACM / CMRR"),
-        ("stb_bode.svg", "Loop-gain Bode"),
+        ("ac_bode.svg", "Open-loop Bode (gain)"),
+        ("ac_bode_phase.svg", "Open-loop Bode (phase)"),
+        ("ac_comp.svg", "Gain peaking near GBW (gain)"),
+        ("ac_comp_phase.svg", "Gain peaking near GBW (phase)"),
+        ("impedance.svg", "Input impedance |Zin|"),
+        ("impedance_zout.svg", "Output impedance |Zout|"),
+        ("cmrr.svg", "Common-mode gain (ACM)"),
+        ("cmrr_rejection.svg", "CMRR rejection"),
+        ("stb_bode.svg", "Loop-gain Bode (gain)"),
+        ("stb_bode_phase.svg", "Loop-gain Bode (phase)"),
         ("psrr.svg", "PSRR"),
         ("noise_spectrum.svg", "Output noise spectrum"),
-        ("noise_breakdown.svg", "Noise white/flicker breakdown"),
+        ("noise_breakdown.svg", "Noise white/flicker breakdown (input)"),
+        ("noise_breakdown_out.svg", "Noise white/flicker breakdown (output)"),
         ("slew.svg", "Step response / slew"),
         ("slew_noise.svg", "Transient noise on step bench"),
         ("thd_waveform.svg", "THD sine waveform"),
         ("thd_spectrum.svg", "THD harmonic spectrum"),
-        ("tia_zt.svg", "TIA transimpedance"),
+        ("tia_zt.svg", "TIA transimpedance (magnitude)"),
+        ("tia_zt_phase.svg", "TIA transimpedance (phase)"),
+        ("gm_ac_bode.svg", "Gm loaded AC Bode (gain)"),
+        ("gm_ac_bode_phase.svg", "Gm loaded AC Bode (phase)"),
+        ("gm_vs_f.svg", "Gm transconductance vs frequency"),
     ):
         fig = output_dir / name
         if fig.is_file():
             lines.append(_figure_block(name, caption))
 
-    metrics_path = output_dir / "opamp_metrics.json"
     compare_report = output_dir.parent / "COMPARE_REPORT.md"
     if compare_report.is_file():
         lines.extend(
@@ -763,19 +795,17 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
                 "",
             ]
         )
-    if metrics_path.is_file():
-        report = read_metrics_json(metrics_path)
-        if report is not None:
-            lines.extend(
-                [
-                    "## Combined metrics (CLI summary)",
-                    "",
-                    "```text",
-                    format_metrics_table(report).rstrip(),
-                    "```",
-                    "",
-                ]
-            )
+    if metrics_report is not None:
+        lines.extend(
+            [
+                "## Combined metrics (CLI summary)",
+                "",
+                "```text",
+                format_metrics_table(metrics_report).rstrip(),
+                "```",
+                "",
+            ]
+        )
 
     lines.extend(
         [
@@ -785,6 +815,7 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
             "| --- | --- |",
             "| `opamp_metrics.json` | All scalar metrics |",
             "| `ac_bode.csv` | AC Bode data |",
+            "| `ac_comp_bode.csv` | AC peaking Bode data |",
             "| `stb_bode.csv` | STB Bode data |",
             "| `cmrr.csv` | ACM / CMRR data |",
             "| `psrr.csv` | PSRR data |",
@@ -793,6 +824,7 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
             "| `slew_step.csv` | TRAN step data |",
             "| `thd_waveform.csv` | THD sine waveform |",
             "| `tia_zt.csv` | TIA transimpedance data |",
+            "| `gm_ac_bode.csv` | Gm AC Bode & gm data |",
             "| `logs/` | Simulation logs |",
             "",
         ]

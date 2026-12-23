@@ -128,6 +128,12 @@
       "status": "reported",
       "source": "spectre_psrr"
     },
+    "psrr_hf_db": {
+      "value": 39.99956572766567,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psrr"
+    },
     "acm_db": {
       "value": -10.000004342942647,
       "unit": "dB",
@@ -160,52 +166,52 @@
       "status": "param",
       "source": "OpampNoiseConfig"
     },
+    "integrated_noise_rms_v": {
+      "value": 0.002388477756317852,
+      "unit": "V",
+      "status": "reported",
+      "source": "spectre_noise_psf"
+    },
     "en_in_spot_1khz_v_per_sqrt_hz": {
       "value": 5.244044240850758e-09,
       "unit": "V/sqrt(Hz)",
       "status": "reported",
-      "source": "spectre_noise_merge"
+      "source": "spectre_noise_psf"
     },
     "en_out_spot_1khz_v_per_sqrt_hz": {
       "value": 3.7080992435478325e-05,
       "unit": "V/sqrt(Hz)",
       "status": "reported",
-      "source": "spectre_noise_merge"
-    },
-    "integrated_noise_rms_v": {
-      "value": 0.002388477756317852,
-      "unit": "V",
-      "status": "reported",
-      "source": "spectre_noise_merge"
+      "source": "spectre_noise_psf"
     }
   },
   "large_signal": {
     "slew_pos_vps": {
-      "value": 9999999.999999978,
+      "value": 9992342.553052943,
       "unit": "V/s",
       "status": "reported",
       "source": "spectre_tran_psf"
     },
     "slew_neg_vps": {
-      "value": -9470418.309277184,
+      "value": -8984637.062458139,
       "unit": "V/s",
       "status": "reported",
       "source": "spectre_tran_psf"
     },
     "thd_db": {
-      "value": -46.051241303007785,
+      "value": -46.0668993395516,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_tran_psf"
     },
     "hd2_db": {
-      "value": -46.07101410550199,
+      "value": -46.07863786087242,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_tran_psf"
     },
     "hd3_db": {
-      "value": -70.36819512933832,
+      "value": -74.54291416333662,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_tran_psf"
@@ -213,19 +219,19 @@
   },
   "tia": {
     "zt_dc_ohm": {
-      "value": 99999.04959475719,
+      "value": 99990.0009989058,
       "unit": "ohm",
       "status": "reported",
       "source": "spectre_psf"
     },
     "zt_dc_db": {
-      "value": 99.99991744845721,
+      "value": 99.99913145437638,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_psf"
     },
     "bandwidth_hz": {
-      "value": 1097.4791887755493,
+      "value": 5542313.946138641,
       "unit": "Hz",
       "status": "reported",
       "source": "spectre_psf"

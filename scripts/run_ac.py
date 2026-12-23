@@ -16,6 +16,7 @@ from opamp_model.cli_helpers import (
     build_opamp_config,
     resolve_engine_label,
 )
+from opamp_model.cm_ps import simulate_cmrr
 from opamp_model.impedance import plot_impedance
 from opamp_model.io import package_root, write_bode_csv, write_cmrr_csv
 from opamp_model.metrics import build_metrics_report, format_metrics_table, write_metrics_json
@@ -96,13 +97,15 @@ def main() -> None:
     elif args.simulator == "spectre":
         cmrr_result = try_cmrr_from_spectre(cfg, out_dir, result)
     if cmrr_result is None:
-        cm_source = "macromodel" if args.simulator == "python" else "hybrid_cmrr"
-        cmrr_result = cmrr_from_open_loop(
-            result["frequency_hz"],
-            result["gain_db"],
-            cmrr_linear=cfg.cmrr_linear,
-            source=cm_source,
-        )
+        if args.simulator == "python":
+            cmrr_result = simulate_cmrr(cfg)
+        else:
+            cmrr_result = cmrr_from_open_loop(
+                result["frequency_hz"],
+                result["gain_db"],
+                cmrr_linear=cfg.cmrr_linear,
+                source="hybrid_cmrr",
+            )
     cmrr_csv = out_dir / "cmrr.csv"
     write_cmrr_csv(
         cmrr_csv,

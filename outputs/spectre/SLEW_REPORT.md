@@ -1,10 +1,8 @@
 # TRAN slew-rate bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-22 17:58:56 UTC
+- **Generated:** 2026-12-23 08:40:47 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
-
-- **TRAN scaffold:** `spectre` runs a minimal netlist (`.op` only); waveforms and extracted metrics use the **Python behavioral TRAN** model until full SPICE macromodel TRAN netlists exist. See `docs/MODEL.md`.
 
 ### Macromodel parameters
 
@@ -23,7 +21,7 @@
 ## Transient noise
 
 White input density: **5 nV/√Hz**; flicker @ 1 Hz: **50 nV/√Hz** (ef=1); flicker corner: **100 Hz**; seed=1.
-Input-referred noise RMS on the step window: **1.506e-05 V**. Dashed curves show the noise-free step; solid curves include noise (clipped to the output swing).
+Input-referred noise RMS on the step window: **0.0001126 V**. Dashed curves show the noise-free step; solid curves include noise (clipped to the output swing).
 
 ## Figures
 
@@ -42,11 +40,11 @@ Input-referred noise RMS on the step window: **1.506e-05 V**. Dashed curves show
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 1e+07 | V/s | reported |
-| `slew_neg_vps` | -9.47042e+06 | V/s | reported |
-| `thd_db` | — | dB | ideal |
-| `hd2_db` | — | dB | ideal |
-| `hd3_db` | — | dB | ideal |
+| `slew_pos_vps` | 9.99234e+06 | V/s | reported |
+| `slew_neg_vps` | -8.98464e+06 | V/s | reported |
+| `thd_db` | -46.0512 | dB | reported |
+| `hd2_db` | -46.071 | dB | reported |
+| `hd3_db` | -70.3682 | dB | reported |
 
 
 ## Artifacts

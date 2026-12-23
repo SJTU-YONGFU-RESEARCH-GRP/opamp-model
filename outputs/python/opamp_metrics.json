@@ -123,19 +123,25 @@
       "source": "macromodel"
     },
     "psrr_db": {
-      "value": 80.00043427276863,
+      "value": 79.99956572723137,
+      "unit": "dB",
+      "status": "reported",
+      "source": "psrr_macromodel"
+    },
+    "psrr_hf_db": {
+      "value": 39.99956572766567,
       "unit": "dB",
       "status": "reported",
       "source": "psrr_macromodel"
     },
     "acm_db": {
-      "value": -10.000004342942646,
+      "value": -10.000004342942647,
       "unit": "dB",
       "status": "reported",
       "source": "python_macromodel"
     },
     "psrr_vs_f": {
-      "value": 80.00043427276863,
+      "value": 79.99956572723137,
       "unit": "dB",
       "status": "reported",
       "source": "psrr_macromodel"
@@ -181,13 +187,13 @@
   },
   "large_signal": {
     "slew_pos_vps": {
-      "value": 9992671.341255337,
+      "value": 9991092.21799485,
       "unit": "V/s",
       "status": "reported",
       "source": "python_macromodel"
     },
     "slew_neg_vps": {
-      "value": -9594572.563352417,
+      "value": -9032330.570308005,
       "unit": "V/s",
       "status": "reported",
       "source": "python_macromodel"

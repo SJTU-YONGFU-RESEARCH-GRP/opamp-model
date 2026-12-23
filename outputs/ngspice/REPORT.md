@@ -1,10 +1,8 @@
 # opamp-model — ngspice netlist
 
 - **Engine:** `ngspice`
-- **Generated:** 2026-12-22 17:57:53 UTC
+- **Generated:** 2026-12-23 08:38:57 UTC
 - **Output directory:** `ngspice/`
-
-- **TRAN scaffold:** `ngspice` runs a minimal netlist (`.op` only); waveforms and extracted metrics use the **Python behavioral TRAN** model until full SPICE macromodel TRAN netlists exist. See `docs/MODEL.md`.
 
 ## Bench reports
 
@@ -16,28 +14,49 @@
 - [TRAN slew rate](SLEW_REPORT.md)
 - [THD](THD_REPORT.md)
 - [TIA AC](TIA_REPORT.md)
+- [Gm AC](GM_AC_REPORT.md)
 
 ## Figures
 
-![Open-loop Bode](ac_bode.svg)
+![Open-loop Bode (gain)](ac_bode.svg)
 
-*Open-loop Bode*
+*Open-loop Bode (gain)*
 
-![Gain peaking near GBW](ac_comp.svg)
+![Open-loop Bode (phase)](ac_bode_phase.svg)
 
-*Gain peaking near GBW*
+*Open-loop Bode (phase)*
 
-![Impedance](impedance.svg)
+![Gain peaking near GBW (gain)](ac_comp.svg)
 
-*Impedance*
+*Gain peaking near GBW (gain)*
 
-![ACM / CMRR](cmrr.svg)
+![Gain peaking near GBW (phase)](ac_comp_phase.svg)
 
-*ACM / CMRR*
+*Gain peaking near GBW (phase)*
 
-![Loop-gain Bode](stb_bode.svg)
+![Input impedance |Zin|](impedance.svg)
 
-*Loop-gain Bode*
+*Input impedance |Zin|*
+
+![Output impedance |Zout|](impedance_zout.svg)
+
+*Output impedance |Zout|*
+
+![Common-mode gain (ACM)](cmrr.svg)
+
+*Common-mode gain (ACM)*
+
+![CMRR rejection](cmrr_rejection.svg)
+
+*CMRR rejection*
+
+![Loop-gain Bode (gain)](stb_bode.svg)
+
+*Loop-gain Bode (gain)*
+
+![Loop-gain Bode (phase)](stb_bode_phase.svg)
+
+*Loop-gain Bode (phase)*
 
 ![PSRR](psrr.svg)
 
@@ -47,9 +66,13 @@
 
 *Output noise spectrum*
 
-![Noise white/flicker breakdown](noise_breakdown.svg)
+![Noise white/flicker breakdown (input)](noise_breakdown.svg)
 
-*Noise white/flicker breakdown*
+*Noise white/flicker breakdown (input)*
+
+![Noise white/flicker breakdown (output)](noise_breakdown_out.svg)
+
+*Noise white/flicker breakdown (output)*
 
 ![Step response / slew](slew.svg)
 
@@ -67,9 +90,25 @@
 
 *THD harmonic spectrum*
 
-![TIA transimpedance](tia_zt.svg)
+![TIA transimpedance (magnitude)](tia_zt.svg)
 
-*TIA transimpedance*
+*TIA transimpedance (magnitude)*
+
+![TIA transimpedance (phase)](tia_zt_phase.svg)
+
+*TIA transimpedance (phase)*
+
+![Gm loaded AC Bode (gain)](gm_ac_bode.svg)
+
+*Gm loaded AC Bode (gain)*
+
+![Gm loaded AC Bode (phase)](gm_ac_bode_phase.svg)
+
+*Gm loaded AC Bode (phase)*
+
+![Gm transconductance vs frequency](gm_vs_f.svg)
+
+*Gm transconductance vs frequency*
 
 ## Cross-engine comparison
 
@@ -85,8 +124,8 @@ AC / open-loop
   gbw_hz: 1e+07 Hz  [reported] (ngspice_wrdata)
   phase_margin_deg: 90.0057 deg  [reported] (ngspice_wrdata)
   gain_margin_db: — dB  [reported] (ngspice_wrdata)
-  peak_db: -0.00158447 dB  [reported] (ngspice_wrdata)
-  peak_freq_hz: 501187 Hz  [reported] (ngspice_wrdata)
+  peak_db: 0.00955912 dB  [reported] (ngspice_wrdata)
+  peak_freq_hz: 1e+06 Hz  [reported] (ngspice_wrdata)
 
 STB / loop gain
   a0_db: 80 dB  [reported] (ngspice_wrdata)
@@ -104,21 +143,22 @@ Impedance
 
 CMRR / PSRR
   cmrr_db: 90 dB  [reported] (cmrr_bench)
-  psrr_db: 80.0004 dB  [reported] (ngspice_psrr)
+  psrr_db: 79.9996 dB  [reported] (ngspice_psrr)
+  psrr_hf_db: 39.9996 dB  [reported] (ngspice_psrr)
   acm_db: -10 dB  [reported] (ngspice_wrdata)
-  psrr_vs_f: 80.0004 dB  [reported] (ngspice_psrr)
+  psrr_vs_f: 79.9996 dB  [reported] (ngspice_psrr)
 
 Noise
   en_white_v_per_sqrt_hz: 5e-09 V/sqrt(Hz)  [param] (OpampNoiseConfig)
   en_flicker_1hz_v_per_sqrt_hz: 5e-08 V/sqrt(Hz)  [param] (OpampNoiseConfig)
   en_flicker_corner_hz: 100 Hz  [param] (OpampNoiseConfig)
-  integrated_noise_rms_v: 0.00238848 V  [reported] (ngspice_noise_merge)
-  en_in_spot_1khz_v_per_sqrt_hz: 5.24404e-09 V/sqrt(Hz)  [reported] (ngspice_noise_merge)
-  en_out_spot_1khz_v_per_sqrt_hz: 3.7081e-05 V/sqrt(Hz)  [reported] (ngspice_noise_merge)
+  integrated_noise_rms_v: 0.00238848 V  [reported] (ngspice_native_noise_merge)
+  en_in_spot_1khz_v_per_sqrt_hz: 5.24404e-09 V/sqrt(Hz)  [reported] (ngspice_native_noise_merge)
+  en_out_spot_1khz_v_per_sqrt_hz: 3.7081e-05 V/sqrt(Hz)  [reported] (ngspice_native_noise_merge)
 
 Large-signal
-  slew_pos_vps: 1e+07 V/s  [reported] (ngspice_tran_wrdata)
-  slew_neg_vps: -9.54599e+06 V/s  [reported] (ngspice_tran_wrdata)
+  slew_pos_vps: 9.99832e+06 V/s  [reported] (ngspice_tran_wrdata)
+  slew_neg_vps: -8.98462e+06 V/s  [reported] (ngspice_tran_wrdata)
   thd_db: -45.1847 dB  [reported] (ngspice_tran_wrdata)
   hd2_db: -45.1882 dB  [reported] (ngspice_tran_wrdata)
   hd3_db: -87.1301 dB  [reported] (ngspice_tran_wrdata)
@@ -141,6 +181,7 @@ Gm
 | --- | --- |
 | `opamp_metrics.json` | All scalar metrics |
 | `ac_bode.csv` | AC Bode data |
+| `ac_comp_bode.csv` | AC peaking Bode data |
 | `stb_bode.csv` | STB Bode data |
 | `cmrr.csv` | ACM / CMRR data |
 | `psrr.csv` | PSRR data |
@@ -149,4 +190,5 @@ Gm
 | `slew_step.csv` | TRAN step data |
 | `thd_waveform.csv` | THD sine waveform |
 | `tia_zt.csv` | TIA transimpedance data |
+| `gm_ac_bode.csv` | Gm AC Bode & gm data |
 | `logs/` | Simulation logs |

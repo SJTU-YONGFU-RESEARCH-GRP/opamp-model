@@ -1,7 +1,7 @@
 # THD / large-signal sine bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-22 17:57:20 UTC
+- **Generated:** 2026-12-23 08:38:30 UTC
 - **Noise model:** enabled
 - **Sine:** 0.001 V peak @ 1000 Hz
 - **Nonlinearity:** nl_a2=100000, nl_a3=1e+07
@@ -42,8 +42,8 @@ Input-referred transient noise RMS over the simulated window: **3.515e-06 V** (d
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 9.99267e+06 | V/s | reported |
-| `slew_neg_vps` | -9.59457e+06 | V/s | reported |
+| `slew_pos_vps` | 9.99109e+06 | V/s | reported |
+| `slew_neg_vps` | -9.03233e+06 | V/s | reported |
 | `thd_db` | -46.0189 | dB | reported |
 | `hd2_db` | -46.0355 | dB | reported |
 | `hd3_db` | -71.007 | dB | reported |

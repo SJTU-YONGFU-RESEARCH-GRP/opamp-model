@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from opamp_model.cli_helpers import (
@@ -46,38 +47,8 @@ def _cfg_for_slew(args: argparse.Namespace, *, ideal: bool) -> OpampConfig:
     """Build config with optional unlimited slew for ``--ideal``."""
     cfg = build_opamp_config(args)
     if ideal:
-        return OpampConfig(
-            a0_db=cfg.a0_db,
-            gbw_hz=cfg.gbw_hz,
-            cmrr_db=cfg.cmrr_db,
-            psrr_db=cfg.psrr_db,
-            rin_ohm=cfg.rin_ohm,
-            rout_ohm=cfg.rout_ohm,
-            loop_beta=cfg.loop_beta,
-            nl_a2=cfg.nl_a2,
-            nl_a3=cfg.nl_a3,
-            vswing_high_v=cfg.vswing_high_v,
-            vswing_low_v=cfg.vswing_low_v,
-            vcm_v=cfg.vcm_v,
-            slew_pos_vps=1.0e18,
-            slew_neg_vps=-1.0e18,
-        )
-    return OpampConfig(
-        a0_db=cfg.a0_db,
-        gbw_hz=cfg.gbw_hz,
-        cmrr_db=cfg.cmrr_db,
-        psrr_db=cfg.psrr_db,
-        rin_ohm=cfg.rin_ohm,
-        rout_ohm=cfg.rout_ohm,
-        loop_beta=cfg.loop_beta,
-        nl_a2=cfg.nl_a2,
-        nl_a3=cfg.nl_a3,
-        vswing_high_v=cfg.vswing_high_v,
-        vswing_low_v=cfg.vswing_low_v,
-        vcm_v=cfg.vcm_v,
-        slew_pos_vps=args.slew_pos_vps,
-        slew_neg_vps=args.slew_neg_vps,
-    )
+        return replace(cfg, slew_pos_vps=1.0e18, slew_neg_vps=-1.0e18)
+    return replace(cfg, slew_pos_vps=args.slew_pos_vps, slew_neg_vps=args.slew_neg_vps)
 
 
 def main() -> None:

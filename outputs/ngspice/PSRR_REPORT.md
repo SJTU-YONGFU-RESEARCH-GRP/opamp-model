@@ -1,7 +1,7 @@
 # PSRR bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-22 17:57:37 UTC
+- **Generated:** 2026-12-23 08:38:44 UTC
 - **PSRR pole:** 100 Hz
 
 ### Macromodel parameters
@@ -32,9 +32,10 @@
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
 | `cmrr_db` | 90 | dB | reported |
-| `psrr_db` | 80.0004 | dB | reported |
+| `psrr_db` | 79.9996 | dB | reported |
+| `psrr_hf_db` | 39.9996 | dB | reported |
 | `acm_db` | -10 | dB | reported |
-| `psrr_vs_f` | 80.0004 | dB | reported |
+| `psrr_vs_f` | 79.9996 | dB | reported |
 
 
 ## Artifacts

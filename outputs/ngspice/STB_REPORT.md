@@ -1,7 +1,7 @@
 # STB / loop-gain bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-22 17:57:31 UTC
+- **Generated:** 2026-12-23 08:38:38 UTC
 - **Feedback factor β:** 1
 
 ### Macromodel parameters
@@ -64,6 +64,7 @@
 | --- | --- | --- | --- |
 | `cmrr_db` | 90 | dB | reported |
 | `psrr_db` | 80.0004 | dB | reported |
+| `psrr_hf_db` | — | dB | planned |
 | `acm_db` | -10 | dB | reported |
 | `psrr_vs_f` | 80.0004 | dB | reported |
 

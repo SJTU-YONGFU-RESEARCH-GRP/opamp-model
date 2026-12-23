@@ -25,7 +25,11 @@ from opamp_model.gm import (
 from opamp_model.io import package_root
 from opamp_model.metrics import build_metrics_report, write_metrics_json
 from opamp_model.ngspice_engine import NgspiceNotFoundError, simulate_gm_ac_ngspice
-from opamp_model.report import preserve_metrics_sections, read_metrics_json
+from opamp_model.report import (
+    preserve_metrics_sections,
+    read_metrics_json,
+    write_engine_report,
+)
 from opamp_model.simulation_log import SimulationLog, archive_veriloga_artifacts, log_run_context
 from opamp_model.spectre_engine import (
     SpectreLicenseError,
@@ -121,6 +125,7 @@ def main() -> None:
         read_metrics_json(out_dir / "opamp_metrics.json"),
     )
     write_metrics_json(out_dir / "opamp_metrics.json", metrics_report)
+    engine_md = write_engine_report(out_dir, engine=args.simulator)
 
     archive_veriloga_artifacts(package_root(), out_dir)
     log.write(f"wrote {csv_path}")
@@ -128,6 +133,8 @@ def main() -> None:
     log.write(f"wrote {gm_svg}")
     log.write(f"wrote {report_md}")
     log.write(f"wrote {out_dir / 'opamp_metrics.json'}")
+    if engine_md is not None:
+        log.write(f"wrote {engine_md}")
     log.close()
 
     metrics = result["metrics"]

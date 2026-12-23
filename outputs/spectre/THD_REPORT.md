@@ -1,12 +1,10 @@
 # THD / large-signal sine bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-22 17:59:01 UTC
+- **Generated:** 2026-12-23 08:41:01 UTC
 - **Noise model:** enabled
 - **Sine:** 0.001 V peak @ 1000 Hz
 - **Nonlinearity:** nl_a2=100000, nl_a3=1e+07
-
-- **TRAN scaffold:** `spectre` runs a minimal netlist (`.op` only); waveforms and extracted metrics use the **Python behavioral TRAN** model until full SPICE macromodel TRAN netlists exist. See `docs/MODEL.md`.
 
 ### Macromodel parameters
 
@@ -25,7 +23,7 @@
 ## Transient noise
 
 White input density: **5 nV/√Hz**; flicker @ 1 Hz: **50 nV/√Hz** (ef=1); flicker corner: **100 Hz**; seed=1.
-Input-referred transient noise RMS over the simulated window: **3.597e-07 V** (dashed traces show the noise-free response).
+Input-referred transient noise RMS over the simulated window: **3.515e-06 V** (dashed traces show the noise-free response).
 
 ## Figures
 
@@ -44,19 +42,19 @@ Input-referred transient noise RMS over the simulated window: **3.597e-07 V** (d
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 1e+07 | V/s | reported |
-| `slew_neg_vps` | -9.47042e+06 | V/s | reported |
-| `thd_db` | -46.0512 | dB | reported |
-| `hd2_db` | -46.071 | dB | reported |
-| `hd3_db` | -70.3682 | dB | reported |
+| `slew_pos_vps` | 9.99234e+06 | V/s | reported |
+| `slew_neg_vps` | -8.98464e+06 | V/s | reported |
+| `thd_db` | -46.0669 | dB | reported |
+| `hd2_db` | -46.0786 | dB | reported |
+| `hd3_db` | -74.5429 | dB | reported |
 
 
 ### Distortion summary
 
-- THD: **-46.05 dB**
-- HD2: **-46.07 dB**
-- HD3: **-70.37 dB**
-- Fundamental magnitude: 10.0076 V
+- THD: **-46.07 dB**
+- HD2: **-46.08 dB**
+- HD3: **-74.54 dB**
+- Fundamental magnitude: 7.07671 V
 
 ## Artifacts
 

@@ -10,12 +10,18 @@ include "./testbench/spectre/opamp_include.scs"
 parameters a0_db=80
 parameters gbw_hz=10Meg
 parameters fp2_hz=0
+parameters fp3_hz=0
 parameters fz_hz=0
 parameters cmrr_db=90
+parameters cmrr_pole_hz=0
 parameters psrr_db=80
 parameters psrr_pole_hz=100
+parameters psrr_minus_db=0
+parameters psrr_minus_pole_hz=0
 parameters rin_ohm=1T
 parameters cin_f=1p
+parameters rcm_ohm=0
+parameters ccm_f=0
 parameters rout_ohm=100
 parameters cout_f=2p
 parameters f_start=1
@@ -29,9 +35,12 @@ VCM (inn 0) vsource dc=0.9 type=dc
 VAC (inp 0) vsource dc=0.9 type=dc mag=1 phase=0
 
 XOP (inp inn out vdd vss) configurable_opamp \
-    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FZ_HZ=fz_hz \
-    CMRR_DB=cmrr_db PSRR_DB=psrr_db PSRR_POLE_HZ=psrr_pole_hz \
-    RIN_OHM=rin_ohm CIN_F=cin_f ROUT_OHM=rout_ohm COUT_F=cout_f
+    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
+    CMRR_DB=cmrr_db CMRR_POLE_HZ=cmrr_pole_hz \
+    PSRR_DB=psrr_db PSRR_POLE_HZ=psrr_pole_hz \
+    PSRR_MINUS_DB=psrr_minus_db PSRR_MINUS_POLE_HZ=psrr_minus_pole_hz \
+    RIN_OHM=rin_ohm CIN_F=cin_f RCM_OHM=rcm_ohm CCM_F=ccm_f \
+    ROUT_OHM=rout_ohm COUT_F=cout_f
 
 ROUT (out 0) resistor r=rout_ohm
 COUT (out 0) capacitor c=cout_f

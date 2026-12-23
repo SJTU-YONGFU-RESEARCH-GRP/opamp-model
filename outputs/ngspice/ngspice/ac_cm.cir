@@ -1,16 +1,16 @@
 * Common-mode AC Bode — ngspice macromodel (ACM path).
 *
 * Stimulus: inp follows inn (Elink inp 0 inn 0 1); common-mode AC on inn only.
-* Target: ACM(s) = Aol(s) / CMRR_LINEAR with same fp2/fz shaping as diff path.
-*
-*   ACM_gain = A0_LINEAR / CMRR_LINEAR
-*   H(s) = ACM_gain / (1 + s/wp) / (1 + s/wp2) * (1 + s/wz)
+* Target: ACM(s) = (Aol(s) / CMRR_LINEAR) * (1 + s/wp_cmrr) / (1 + s/wp_hf)
+* with same fp2/fp3/fz shaping as diff path.
 
 .param a0_db=80.0
 .param gbw_hz=10000000
 .param fp2_hz=0
+.param fp3_hz=0
 .param fz_hz=0
 .param cmrr_db=90.0
+.param cmrr_pole_hz=0
 .param rin_ohm=1e+12
 .param rout_ohm=100
 .param a0_linear=10000
@@ -28,14 +28,17 @@ Rinn inn 0 {rin_ohm}
 Rinp inp 0 {rin_ohm}
 
 Eaux n1 0 inp 0 {acm_gain}
-Rlp n1 n2 {rlp_ohm}
-Clp n2 0 {clp_f}
+Rlp n1 n2_rc {rlp_ohm}
+Clp n2_rc 0 {clp_f}
+Elpbuf n2 0 n2_rc 0 1
 Efp2byp n3 0 n2 0 1
 Efzbyp n4 0 n3 0 1
+* fp3 bypassed
+* cmrr pole bypassed
 Eout out 0 n4 0 1
 ROUT out 0 {rout_ohm}
 
-.ac dec 10 1 100Meg
+.ac dec 10 1 100000000
 .control
 run
 set wr_singlescale

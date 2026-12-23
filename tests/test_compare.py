@@ -209,17 +209,48 @@ def test_compare_skips_slew_when_tran_scaffold(tmp_path: Path) -> None:
     assert all(r.parity_skipped for r in slew_rows)
 
 
-def test_compare_skips_psrr_parity(tmp_path: Path) -> None:
-    """PSRR is n/a until ngspice/Spectre run native PSRR benches."""
-    for engine in ("python", "ngspice"):
+def test_compare_checks_psrr_dc_and_hf_parity(tmp_path: Path) -> None:
+    """PSRR DC and high-frequency checkpoints are verified across native PSRR benches."""
+    for engine in ("python", "ngspice", "spectre"):
         _write_metrics(
             tmp_path / engine / "opamp_metrics.json",
             _minimal_report(engine=engine),
         )
+    result = compare_engines(tmp_path, engines=("python", "ngspice", "spectre"))
+    psrr_row = next(r for r in result.rows if r.spec.key == "psrr_db")
+    psrr_hf_row = next(r for r in result.rows if r.spec.key == "psrr_hf_db")
+    assert not psrr_row.parity_skipped
+    assert psrr_row.within_tolerance is True
+    assert not psrr_hf_row.parity_skipped
+    assert psrr_hf_row.within_tolerance is True
+
+
+def test_compare_skips_psrr_when_hybrid(tmp_path: Path) -> None:
+    """Hybrid / config-only PSRR sources still skip peer tolerance."""
+    for engine in ("python", "ngspice"):
+        report = _minimal_report(engine=engine)
+        report["cmrr_psrr"]["psrr_db"]["source"] = "hybrid_psrr"
+        report["cmrr_psrr"]["psrr_hf_db"]["source"] = "hybrid_psrr"
+        _write_metrics(tmp_path / engine / "opamp_metrics.json", report)
     result = compare_engines(tmp_path, engines=("python", "ngspice"))
     psrr_row = next(r for r in result.rows if r.spec.key == "psrr_db")
+    psrr_hf_row = next(r for r in result.rows if r.spec.key == "psrr_hf_db")
     assert psrr_row.parity_skipped
-    assert psrr_row.within_tolerance is None
+    assert psrr_hf_row.parity_skipped
+
+
+def test_compare_fails_psrr_hf_spread(tmp_path: Path) -> None:
+    """High-frequency PSRR mismatch (e.g. pole vs zero roll-off) fails comparison."""
+    _write_metrics(tmp_path / "python" / "opamp_metrics.json", _minimal_report(engine="python"))
+    bad = _minimal_report(engine="ngspice")
+    bad["cmrr_psrr"]["psrr_hf_db"]["value"] = 120.0
+    _write_metrics(tmp_path / "ngspice" / "opamp_metrics.json", bad)
+    result = compare_engines(tmp_path, engines=("python", "ngspice"))
+    psrr_hf_row = next(r for r in result.rows if r.spec.key == "psrr_hf_db")
+    assert not psrr_hf_row.parity_skipped
+    assert psrr_hf_row.within_tolerance is False
+    assert not result.passed
+    assert any("PSRR (HF)" in f for f in result.failures)
 
 
 def test_compare_checks_noise_when_engines_agree(tmp_path: Path) -> None:

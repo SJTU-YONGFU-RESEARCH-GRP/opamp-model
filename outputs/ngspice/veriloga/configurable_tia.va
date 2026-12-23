@@ -1,17 +1,21 @@
 // Transimpedance amplifier — op-amp + Rf || Cf feedback (inverting).
 //
-// Small-signal matches Python tia.py: inverting summing node, AOL core,
-// feedback Rf||Cf from out to inn, input shunt Rin||(Cin+Cs).
+// Small-signal matches Python tia.py: inverting summing node, multi-pole AOL core,
+// feedback Rf||Cf from out to inn, input shunt Rin||(Cin+Cs), and ideal current-input
+// port ``iin`` shorted directly to the summing node ``inn``.
 //
 // Spectre notes:
-// - The Spectre TIA bench (run_tia_ac.scs) uses a native VCVS+RC netlist for AC
-//   parity with ngspice; this VA documents the feedback topology for reference.
 // - laplace_nd coeffs must be refreshed each analog evaluation.
 // - Model Rout||Cout externally in the netlist; internal I(out) shunts break AC.
 
 `include "constants.vams"
 `include "disciplines.vams"
 
+(* instance_parameter_list = {
+    RF_OHM, CF_F, CS_F,
+    A0_DB, GBW_HZ, FP2_HZ, FP3_HZ, FZ_HZ,
+    RIN_OHM, CIN_F, ROUT_OHM, COUT_F
+} *)
 module configurable_tia(iin, inp, inn, out, vdd, vss);
 
     input iin, inp, inn, vdd, vss;
@@ -24,27 +28,54 @@ module configurable_tia(iin, inp, inn, out, vdd, vss);
     parameter real CS_F = 0.0;
     parameter real A0_DB = 80.0;
     parameter real GBW_HZ = 10.0e6;
+    parameter real FP2_HZ = 0.0;
+    parameter real FP3_HZ = 0.0;
+    parameter real FZ_HZ = 0.0;
     parameter real RIN_OHM = 1.0e12;
     parameter real CIN_F = 1.0e-12;
     parameter real ROUT_OHM = 100.0;
     parameter real COUT_F = 2.0e-12;
 
     real a0_linear;
-    real wp;
-    real numer[0:1];
-    real denom_op[0:1];
+    real wp, wp2, wp3, wz;
+    real v_ol;
+    real numer[0:1], denom_op[0:1];
+    real fp2_numer[0:1], fp2_denom[0:1];
+    real fp3_numer[0:1], fp3_denom[0:1];
+    real fz_numer[0:1], fz_denom[0:1];
 
     analog begin
         a0_linear = pow(10.0, A0_DB / 20.0);
         if (a0_linear < 1.0)
             a0_linear = 1.0;
         wp = 2.0 * `M_PI * GBW_HZ / a0_linear;
+        wp2 = (FP2_HZ > 0.0) ? (2.0 * `M_PI * FP2_HZ) : 1.0e30;
+        wp3 = (FP3_HZ > 0.0) ? (2.0 * `M_PI * FP3_HZ) : 1.0e30;
+        wz = (FZ_HZ > 0.0) ? (2.0 * `M_PI * FZ_HZ) : 1.0e30;
+
         numer[0] = a0_linear * wp;
         numer[1] = 0.0;
         denom_op[0] = wp;
         denom_op[1] = 1.0;
 
-        // External netlist injects AC current at ``iin`` and ties ``inn`` via RINJ (ngspice parity).
+        fp2_numer[0] = wp2;
+        fp2_numer[1] = 0.0;
+        fp2_denom[0] = wp2;
+        fp2_denom[1] = 1.0;
+
+        fp3_numer[0] = wp3;
+        fp3_numer[1] = 0.0;
+        fp3_denom[0] = wp3;
+        fp3_denom[1] = 1.0;
+
+        fz_numer[0] = wz;
+        fz_numer[1] = 1.0;
+        fz_denom[0] = wz;
+        fz_denom[1] = 0.0;
+
+        // Route external current stimulus from ``iin`` directly into summing node ``inn``.
+        V(iin, inn) <+ 0.0;
+
         if (RF_OHM > 0.0)
             I(inn, out) <+ V(inn, out) / RF_OHM;
         if (CF_F > 0.0)
@@ -55,7 +86,11 @@ module configurable_tia(iin, inp, inn, out, vdd, vss);
         if (CIN_F + CS_F > 0.0)
             I(inn) <+ (CIN_F + CS_F) * ddt(V(inn));
 
-        V(out) <+ laplace_nd(V(inp) - V(inn), numer, denom_op);
+        v_ol = laplace_nd(V(inp) - V(inn), numer, denom_op);
+        v_ol = laplace_nd(v_ol, fp2_numer, fp2_denom);
+        v_ol = laplace_nd(v_ol, fp3_numer, fp3_denom);
+        v_ol = laplace_nd(v_ol, fz_numer, fz_denom);
+        V(out) <+ v_ol;
     end
 
 endmodule

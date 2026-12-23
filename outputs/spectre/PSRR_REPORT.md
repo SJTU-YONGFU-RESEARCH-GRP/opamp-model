@@ -1,7 +1,7 @@
 # PSRR bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-22 17:58:32 UTC
+- **Generated:** 2026-12-23 08:40:04 UTC
 - **PSRR pole:** 100 Hz
 
 ### Macromodel parameters
@@ -33,6 +33,7 @@
 | --- | --- | --- | --- |
 | `cmrr_db` | 90.0001 | dB | reported |
 | `psrr_db` | 79.9996 | dB | reported |
+| `psrr_hf_db` | 39.9996 | dB | reported |
 | `acm_db` | -10 | dB | reported |
 | `psrr_vs_f` | 79.9996 | dB | reported |
 

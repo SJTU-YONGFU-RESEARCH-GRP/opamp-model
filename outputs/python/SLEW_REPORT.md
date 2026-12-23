@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-22 17:57:18 UTC
+- **Generated:** 2026-12-23 08:38:28 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters
@@ -40,8 +40,8 @@ Input-referred noise RMS on the step window: **0.0001125 V**. Dashed curves show
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 9.99267e+06 | V/s | reported |
-| `slew_neg_vps` | -9.59457e+06 | V/s | reported |
+| `slew_pos_vps` | 9.99109e+06 | V/s | reported |
+| `slew_neg_vps` | -9.03233e+06 | V/s | reported |
 | `thd_db` | -46.0189 | dB | reported |
 | `hd2_db` | -46.0355 | dB | reported |
 | `hd3_db` | -71.007 | dB | reported |

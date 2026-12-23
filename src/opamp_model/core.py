@@ -47,6 +47,10 @@ def open_loop_transfer(
         wp2 = 2.0 * np.pi * cfg.fp2_hz
         h /= 1.0 + s / wp2
 
+    if cfg.fp3_hz > 0.0:
+        wp3 = 2.0 * np.pi * cfg.fp3_hz
+        h /= 1.0 + s / wp3
+
     if cfg.fz_hz > 0.0:
         wz = 2.0 * np.pi * cfg.fz_hz
         h *= 1.0 + s / wz

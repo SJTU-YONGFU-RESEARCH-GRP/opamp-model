@@ -19,6 +19,8 @@ METRICS_JSON_NAME = "opamp_metrics.json"
 TOLERANCE_A0_DB = 0.1
 TOLERANCE_GBW_REL = 0.02
 TOLERANCE_PM_DEG = 2.0
+TOLERANCE_PEAK_DB = 0.5
+TOLERANCE_PSRR_DB = 1.0
 TOLERANCE_NOISE_REL = 0.02
 TOLERANCE_THD_DB = 1.0
 TOLERANCE_MODULE_REL = 0.02  # default 2% between python / ngspice / spectre
@@ -43,6 +45,15 @@ COMPARE_METRICS: tuple[MetricSpec, ...] = (
     MetricSpec("a0_db", "A0", "ac", "a0_db", "dB", "absolute", TOLERANCE_A0_DB),
     MetricSpec("gbw_hz", "GBW", "ac", "gbw_hz", "Hz", "relative", TOLERANCE_GBW_REL),
     MetricSpec(
+        "peak_db",
+        "AC peaking",
+        "ac",
+        "peak_db",
+        "dB",
+        "absolute",
+        TOLERANCE_PEAK_DB,
+    ),
+    MetricSpec(
         "phase_margin_deg",
         "Phase margin",
         "stb",
@@ -52,7 +63,16 @@ COMPARE_METRICS: tuple[MetricSpec, ...] = (
         TOLERANCE_PM_DEG,
     ),
     MetricSpec("cmrr_db", "CMRR", "cmrr_psrr", "cmrr_db", "dB", "absolute", None),
-    MetricSpec("psrr_db", "PSRR", "cmrr_psrr", "psrr_db", "dB", "absolute", None),
+    MetricSpec("psrr_db", "PSRR", "cmrr_psrr", "psrr_db", "dB", "absolute", TOLERANCE_PSRR_DB),
+    MetricSpec(
+        "psrr_hf_db",
+        "PSRR (HF)",
+        "cmrr_psrr",
+        "psrr_hf_db",
+        "dB",
+        "absolute",
+        TOLERANCE_PSRR_DB,
+    ),
     MetricSpec(
         "integrated_noise_rms_v",
         "Integrated noise RMS",
@@ -99,6 +119,15 @@ COMPARE_METRICS: tuple[MetricSpec, ...] = (
         TOLERANCE_MODULE_REL,
     ),
     MetricSpec(
+        "tia_bandwidth_hz",
+        "TIA BW (−3 dB)",
+        "tia",
+        "bandwidth_hz",
+        "Hz",
+        "relative",
+        TOLERANCE_MODULE_REL,
+    ),
+    MetricSpec(
         "gm_s",
         "gm (DC)",
         "gm",
@@ -116,6 +145,15 @@ COMPARE_METRICS: tuple[MetricSpec, ...] = (
         "absolute",
         None,
     ),
+    MetricSpec(
+        "gm_bandwidth_hz",
+        "Gm BW (−3 dB)",
+        "gm",
+        "bandwidth_hz",
+        "Hz",
+        "relative",
+        TOLERANCE_MODULE_REL,
+    ),
 )
 
 # Skip peer tolerance when any engine uses a non-SPICE source for these metrics.
@@ -123,9 +161,10 @@ METRIC_SKIP_IF_ANY_SOURCE: dict[str, frozenset[str]] = {
     "slew_pos_vps": frozenset({"tran_scaffold"}),
     "slew_neg_vps": frozenset({"tran_scaffold"}),
     "thd_db": frozenset({"tran_scaffold"}),
-    "psrr_db": frozenset({"python_macromodel", "psrr_macromodel", "hybrid_psrr"}),
+    "psrr_db": frozenset({"hybrid_psrr", "OpampConfig"}),
+    "psrr_hf_db": frozenset({"hybrid_psrr", "OpampConfig"}),
     "zt_dc_ohm": frozenset({"hybrid_tia_merge"}),
-    "gm_s": frozenset({"python_macromodel"}),
+    "tia_bandwidth_hz": frozenset({"hybrid_tia_merge"}),
 }
 
 GOLDEN_KEY_MAP: dict[str, str] = {

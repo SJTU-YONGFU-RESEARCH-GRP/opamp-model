@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TypedDict
 
@@ -106,10 +107,21 @@ def simulate_step_response(
     for idx in range(n - 1):
         vin = vin_target if time_s[idx] >= 0.0 else vcm
         err = vin - vout_clean[idx]
-        dv_ideal = omega_ug * err * dt_s
-        dv = np.clip(dv_ideal, slew_neg * dt_s, slew_pos * dt_s)
+        if err >= 0.0:
+            if slew_pos >= 1.0e15:
+                rate = omega_ug * err
+            else:
+                v_sat = max(slew_pos / omega_ug, 1.0e-6)
+                rate = slew_pos * math.tanh(err / v_sat)
+        else:
+            slew_neg_mag = abs(slew_neg)
+            if slew_neg_mag >= 1.0e15:
+                rate = omega_ug * err
+            else:
+                v_sat = max(slew_neg_mag / omega_ug, 1.0e-6)
+                rate = slew_neg_mag * math.tanh(err / v_sat)
         vout_clean[idx + 1] = np.clip(
-            vout_clean[idx] + dv,
+            vout_clean[idx] + rate * dt_s,
             cfg.vswing_low_v,
             cfg.vswing_high_v,
         )

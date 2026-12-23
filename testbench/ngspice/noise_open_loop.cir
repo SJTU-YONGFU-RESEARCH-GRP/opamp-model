@@ -1,17 +1,24 @@
-* Open-loop output noise — ngspice .noise + AC (one-pole macromodel, same as ac_open_loop.cir).
+* Open-loop output noise — ngspice .noise + AC (multi-pole/zero macromodel).
 *
-* White input noise: thermal resistor Rn (en_white). Flicker is merged in the Python
-* engine (``OpampNoiseConfig``) because ngspice ``.noise`` does not propagate thermal
-* noise through ideal VCVS (E) sources or Spectre ``laplace_nd`` filters.
+* White input noise: ground-referenced thermal resistor Rn (en_white = sqrt(4*k*T*Rn))
+* injected in series with inp via Evn so .noise genuinely amplifies thermal noise
+* through Aol(s) (including FP2/FP3/FZ) with zero loading of Rin. Helper resistors
+* use noisy=0 so only Rn contributes white noise; flicker is RSS-merged with native
+* .noise white output in ngspice_engine.py.
 *
 * Run via: python scripts/run_noise.py --simulator ngspice --output-dir outputs/ngspice
 
+.temp 26.85
+
 .param a0_db=80
 .param gbw_hz=10Meg
+.param fp2_hz=0
+.param fp3_hz=0
+.param fz_hz=0
 .param rin_ohm=1e12
 .param rout_ohm=100
 .param en_white=5e-9
-.param kT=4.142e-21
+.param kT=1.6567788e-20
 .param rn_white=PLACEHOLDER_RN
 .param a0_linear=PLACEHOLDER_A0
 .param wp_rad_s=PLACEHOLDER_WP
@@ -21,16 +28,22 @@
 VDD vdd 0 DC 1.8
 VSS vss 0 DC 0
 VCM inn 0 DC 0.9
-Rinn inn 0 {rin_ohm}
-Rinp inp 0 {rin_ohm}
-Rn inp inn {rn_white}
+Rinn inn 0 {rin_ohm} noisy=0
+Rinp inp 0 {rin_ohm} noisy=0
 VAC inp 0 DC 0.9 AC 1
 
-Eaux n1 0 inp inn {a0_linear}
-Rlp n1 n2 {rlp_ohm}
-Clp n2 0 {clp_f}
-Eout out 0 n2 0 1
-ROUT out 0 {rout_ohm}
+Rn n_noi 0 {rn_white}
+Evn inp_eff inp n_noi 0 1
+
+Eaux n1 0 inp_eff inn {a0_linear}
+Rlp n1 n2_rc {rlp_ohm} noisy=0
+Clp n2_rc 0 {clp_f}
+Elpbuf n2 0 n2_rc 0 1
+PLACEHOLDER_FP2_BLOCK
+PLACEHOLDER_FZ_BLOCK
+PLACEHOLDER_FP3_BLOCK
+Eout out 0 PLACEHOLDER_OUT_NODE 0 1
+ROUT out 0 {rout_ohm} noisy=0
 
 .ac dec PLACEHOLDER_DEC PLACEHOLDER_FSTART PLACEHOLDER_FSTOP
 .noise V(out) VAC dec PLACEHOLDER_DEC PLACEHOLDER_FSTART PLACEHOLDER_FSTOP

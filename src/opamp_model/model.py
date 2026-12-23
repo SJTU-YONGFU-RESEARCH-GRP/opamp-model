@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -60,6 +60,7 @@ class NoiseSimulationResult(TypedDict):
     frequency_hz: NDArray[np.float64]
     noise_v_per_sqrt_hz: NDArray[np.float64]
     metrics: NoiseMetrics
+    source: NotRequired[str]
 
 
 def simulate_noise(

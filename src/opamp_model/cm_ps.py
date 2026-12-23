@@ -39,24 +39,50 @@ class PsrrSimulationResult(TypedDict):
     psrr_dc_db: float
 
 
+CMRR_HF_CLAMP_HZ = 1.0e9
+PSRR_HF_CLAMP_HZ = 1.0e9
+
+
 def common_mode_transfer(
     cfg: OpampConfig,
     frequency_hz: NDArray[np.float64],
 ) -> NDArray[np.complex128]:
-    """Return common-mode gain ``ACM(s) = Aol(s) / CMRR_linear``."""
+    """Return common-mode gain ``ACM(s) = (Aol(s)/CMRR) * (1 + s/wp_cmrr) / (1 + s/wp_hf)``."""
     aol = open_loop_transfer(cfg, frequency_hz)
-    return (aol / cfg.cmrr_linear).astype(np.complex128)
+    h = aol / max(cfg.cmrr_linear, 1.0)
+    if cfg.cmrr_pole_hz > 0.0:
+        omega = 2.0 * np.pi * frequency_hz.astype(np.float64)
+        wp_cmrr = 2.0 * np.pi * cfg.cmrr_pole_hz
+        wp_hf = 2.0 * np.pi * CMRR_HF_CLAMP_HZ
+        s = 1j * omega
+        h = h * (1.0 + s / wp_cmrr) / (1.0 + s / wp_hf)
+    return h.astype(np.complex128)
 
 
 def psrr_transfer(
     cfg: OpampConfig,
     frequency_hz: NDArray[np.float64],
 ) -> NDArray[np.complex128]:
-    """Return supply-to-output feedthrough ``H_ps(s) = (1/PSRR) / (1 + s/wp_psrr)``."""
+    """Return supply-to-output feedthrough ``H_ps(s) = (1/PSRR) * (1 + s/wp_psrr) / (1 + s/wp_hf)``."""
     omega = 2.0 * np.pi * frequency_hz.astype(np.float64)
-    wp = 2.0 * np.pi * max(cfg.psrr_pole_hz, 1.0e-30)
+    wp = 2.0 * np.pi * cfg.psrr_pole_hz if cfg.psrr_pole_hz > 0.0 else 1.0e30
+    wp_hf = 2.0 * np.pi * PSRR_HF_CLAMP_HZ
     s = 1j * omega
-    h = (1.0 / cfg.psrr_linear) / (1.0 + s / wp)
+    h = (1.0 / max(cfg.psrr_linear, 1.0)) * (1.0 + s / wp) / (1.0 + s / wp_hf)
+    return h.astype(np.complex128)
+
+
+def psrr_minus_transfer(
+    cfg: OpampConfig,
+    frequency_hz: NDArray[np.float64],
+) -> NDArray[np.complex128]:
+    """Return negative-supply feedthrough ``H_ps_m(s) = (1/PSRR-) * (1 + s/wp_psrr_m) / (1 + s/wp_hf)``."""
+    omega = 2.0 * np.pi * frequency_hz.astype(np.float64)
+    psrr_m_lin = max(cfg.psrr_minus_linear, 1.0)
+    wp_m = 2.0 * np.pi * cfg.psrr_minus_pole_hz if cfg.psrr_minus_pole_hz > 0.0 else 1.0e30
+    wp_hf = 2.0 * np.pi * PSRR_HF_CLAMP_HZ
+    s = 1j * omega
+    h = (1.0 / psrr_m_lin) * (1.0 + s / wp_m) / (1.0 + s / wp_hf)
     return h.astype(np.complex128)
 
 
@@ -87,13 +113,29 @@ def simulate_cmrr(cfg: OpampConfig) -> CmrrSimulationResult:
 
 
 def simulate_psrr(cfg: OpampConfig) -> PsrrSimulationResult:
-    """Simulate PSRR vs frequency from the single-pole supply feedthrough model."""
+    """Simulate +PSRR vs frequency from the supply feedthrough model."""
     f = log_frequency_sweep(
         cfg.sweep.f_start_hz,
         cfg.sweep.f_stop_hz,
         cfg.sweep.points_per_decade,
     )
     h = psrr_transfer(cfg, f)
+    psrr_db = psrr_db_from_transfer(h)
+    return PsrrSimulationResult(
+        frequency_hz=f,
+        psrr_db=psrr_db,
+        psrr_dc_db=float(psrr_db[0]),
+    )
+
+
+def simulate_psrr_minus(cfg: OpampConfig) -> PsrrSimulationResult:
+    """Simulate -PSRR vs frequency from the negative-supply feedthrough model."""
+    f = log_frequency_sweep(
+        cfg.sweep.f_start_hz,
+        cfg.sweep.f_stop_hz,
+        cfg.sweep.points_per_decade,
+    )
+    h = psrr_minus_transfer(cfg, f)
     psrr_db = psrr_db_from_transfer(h)
     return PsrrSimulationResult(
         frequency_hz=f,

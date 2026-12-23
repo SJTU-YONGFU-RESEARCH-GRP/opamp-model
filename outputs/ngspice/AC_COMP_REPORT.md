@@ -1,7 +1,7 @@
 # AC compensation / gain peaking
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-22 17:57:40 UTC
+- **Generated:** 2026-12-23 08:38:46 UTC
 - **Metric:** `peak_db` — max excess gain over ideal single-pole rolloff in [0.1×GBW, 1e+01×GBW]
 
 ### Macromodel parameters
@@ -22,9 +22,9 @@
 
 | Quantity | Value |
 | --- | --- |
-| GBW | 5.0009e+06 Hz |
-| Peak excess | -0.001584 dB |
-| Peak frequency | 501187 Hz |
+| GBW | 9.98887e+06 Hz |
+| Peak excess | 0.009559 dB |
+| Peak frequency | 1e+06 Hz |
 
 ## Figures
 
@@ -43,8 +43,8 @@
 | `gbw_hz` | 10 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
-| `peak_db` | -0.00158447 | dB | reported |
-| `peak_freq_hz` | 501.187 k | Hz | reported |
+| `peak_db` | 0.00955912 | dB | reported |
+| `peak_freq_hz` | 1 M | Hz | reported |
 
 
 ## Artifacts

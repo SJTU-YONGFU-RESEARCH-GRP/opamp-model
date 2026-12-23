@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from opamp_model.cli_helpers import (
@@ -45,35 +46,9 @@ def _cfg_for_thd(args: argparse.Namespace) -> OpampConfig:
     """Build config with default weak nonlinearity for THD when coeffs are unset."""
     cfg = build_opamp_config(args)
     if args.ideal:
-        return OpampConfig(
-            a0_db=cfg.a0_db,
-            gbw_hz=cfg.gbw_hz,
-            cmrr_db=cfg.cmrr_db,
-            psrr_db=cfg.psrr_db,
-            rin_ohm=cfg.rin_ohm,
-            rout_ohm=cfg.rout_ohm,
-            loop_beta=cfg.loop_beta,
-            nl_a2=0.0,
-            nl_a3=0.0,
-            vswing_high_v=cfg.vswing_high_v,
-            vswing_low_v=cfg.vswing_low_v,
-            vcm_v=cfg.vcm_v,
-        )
+        return replace(cfg, nl_a2=0.0, nl_a3=0.0)
     if cfg.nl_a2 == 0.0 and cfg.nl_a3 == 0.0:
-        return OpampConfig(
-            a0_db=cfg.a0_db,
-            gbw_hz=cfg.gbw_hz,
-            cmrr_db=cfg.cmrr_db,
-            psrr_db=cfg.psrr_db,
-            rin_ohm=cfg.rin_ohm,
-            rout_ohm=cfg.rout_ohm,
-            loop_beta=cfg.loop_beta,
-            nl_a2=1.0e5,
-            nl_a3=1.0e7,
-            vswing_high_v=cfg.vswing_high_v,
-            vswing_low_v=cfg.vswing_low_v,
-            vcm_v=cfg.vcm_v,
-        )
+        return replace(cfg, nl_a2=1.0e5, nl_a3=1.0e7)
     return cfg
 
 

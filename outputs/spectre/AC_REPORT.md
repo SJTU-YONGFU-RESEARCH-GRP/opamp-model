@@ -1,7 +1,7 @@
 # AC open-loop bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-22 17:58:12 UTC
+- **Generated:** 2026-12-23 08:39:24 UTC
 - **Noise model:** enabled
 
 ### Macromodel parameters
@@ -43,6 +43,8 @@
 | `gbw_hz` | 10.0002 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
+| `peak_db` | 0.00957389 | dB | reported |
+| `peak_freq_hz` | 1 M | Hz | reported |
 
 ### Impedance
 
@@ -60,9 +62,10 @@
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
 | `cmrr_db` | 90.0001 | dB | reported |
-| `psrr_db` | 80 | dB | param |
+| `psrr_db` | 79.9996 | dB | reported |
+| `psrr_hf_db` | — | dB | planned |
 | `acm_db` | -10 | dB | reported |
-| `psrr_vs_f` | — | dB | planned |
+| `psrr_vs_f` | 79.9996 | dB | reported |
 
 ### Noise
 
@@ -71,17 +74,19 @@
 | `en_white_v_per_sqrt_hz` | 5e-09 | V/sqrt(Hz) | param |
 | `en_flicker_1hz_v_per_sqrt_hz` | 5e-08 | V/sqrt(Hz) | param |
 | `en_flicker_corner_hz` | 100 | Hz | param |
-| `integrated_noise_rms_v` | — | V | planned |
+| `integrated_noise_rms_v` | 0.00238848 | V | reported |
+| `en_in_spot_1khz_v_per_sqrt_hz` | 5.24404e-09 | V/sqrt(Hz) | reported |
+| `en_out_spot_1khz_v_per_sqrt_hz` | 3.7081e-05 | V/sqrt(Hz) | reported |
 
 ### Large-signal
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 1e+07 | V/s | param |
-| `slew_neg_vps` | -1e+07 | V/s | param |
-| `thd_db` | — | dB | ideal |
-| `hd2_db` | — | dB | ideal |
-| `hd3_db` | — | dB | ideal |
+| `slew_pos_vps` | 1e+07 | V/s | reported |
+| `slew_neg_vps` | -9.47042e+06 | V/s | reported |
+| `thd_db` | -46.0512 | dB | reported |
+| `hd2_db` | -46.071 | dB | reported |
+| `hd3_db` | -70.3682 | dB | reported |
 
 
 ## Artifacts

@@ -5,7 +5,7 @@
 //   wp = 2*pi*GBW_HZ/A0_LINEAR; wp2 = 2*pi*FP2_HZ; wp3 = 2*pi*FP3_HZ; wz = 2*pi*FZ_HZ
 //   When FP2_HZ=0, FP3_HZ=0, FZ_HZ=0, those stages are unity bypass.
 // CMRR: ACM(s) = (A0/CMRR_LINEAR) / (1 + s/wp_cmrr)  [plus optional pole CMRR_POLE_HZ]
-// PSRR: H_ps(s) = (1/PSRR_LINEAR) / (1 + s/wp_psrr)
+// PSRR: H_ps(s) = (1/PSRR_LINEAR) * (1 + s/wp_psrr) / (1 + s/wp_hf)
 //
 // P0 fixes:
 // - Direct ground-referenced voltage noise on n_noi (eliminates vss DC shift / -1 GV blowup
@@ -35,7 +35,7 @@
     CMRR_DB, CMRR_POLE_HZ, PSRR_DB, PSRR_POLE_HZ, PSRR_MINUS_DB, PSRR_MINUS_POLE_HZ,
     RIN_OHM, CIN_F, RCM_OHM, CCM_F, ROUT_OHM, COUT_F,
     VOS_V, VOS_TC_V_PER_C, IB_A, IOS_A, IQ_A,
-    SR_V_PER_S, SR_TC_PER_C, ISC_A, ISC_TC_PER_C,
+    SR_V_PER_S, SR_NEG_V_PER_S, SR_TC_PER_C, ISC_A, ISC_TC_PER_C,
     VOH_DROP_V, VOL_DROP_V,
     ENABLE_INTERNAL_ROUT, ENABLE_TEMP_DRIFT, TNOM_C,
     CMRR_TC_DB_PER_C, PSRR_TC_DB_PER_C,
@@ -54,6 +54,8 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     electrical n_noi;
     // Internal dominant-pole state node for anti-windup slew-limited path (when SR_V_PER_S > 0).
     electrical n_dom;
+    // Internal stage-1 output node feeding higher-order poles/zero unconditionally.
+    electrical n_stage1;
     // Internal output node used when ENABLE_INTERNAL_ROUT > 0 (for series ROUT + ISC clamp).
     electrical n_int;
 
@@ -83,6 +85,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     parameter real IOS_A = 0.0;
     parameter real IQ_A = 0.0;
     parameter real SR_V_PER_S = 0.0;
+    parameter real SR_NEG_V_PER_S = 0.0;
     parameter real SR_TC_PER_C = 0.0;
     parameter real ISC_A = 0.0;
     parameter real ISC_TC_PER_C = 0.0;
@@ -119,11 +122,11 @@ module configurable_opamp(inp, inn, out, vdd, vss);
     real psrr_linear;
     real psrr_m_linear;
     real wp, wp2, wp3, wz, wp_cmrr, wp_psrr, wp_psrr_m, wp_hf;
-    real v_diff, v_cm, v_ps, v_ps_m, v_raw, v_out_eff;
+    real v_dom_lin, v_diff, v_cm, v_ps, v_ps_m, v_raw, v_out_eff;
     real v_hi, v_lo, v_mid, v_half;
     real x_norm;
-    real gm_sr, v_sat_sr, i_gm_sr;
-    real temp_c, dt_c, vos_eff, sr_eff, isc_eff, cmrr_db_eff, psrr_db_eff, i_out_raw;
+    real gm_sr, v_sat_sr, i_gm_sr, vd_sr;
+    real temp_c, dt_c, vos_eff, sr_eff, sr_neg_eff, isc_eff, cmrr_db_eff, psrr_db_eff, i_out_raw;
     real en_w_pwr, en_f_pwr, in_w_pwr, in_f_pwr;
     real numer[0:1], denom[0:1];
     real fp2_numer[0:1], fp2_denom[0:1];
@@ -139,6 +142,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
         dt_c = (ENABLE_TEMP_DRIFT != 0.0) ? (temp_c - TNOM_C) : 0.0;
         vos_eff = VOS_V + VOS_TC_V_PER_C * dt_c;
         sr_eff = (SR_V_PER_S > 0.0) ? (SR_V_PER_S * max(1.0 + SR_TC_PER_C * dt_c, 0.1)) : 0.0;
+        sr_neg_eff = (abs(SR_NEG_V_PER_S) > 0.0) ? (abs(SR_NEG_V_PER_S) * max(1.0 + SR_TC_PER_C * dt_c, 0.1)) : sr_eff;
         isc_eff = (ISC_A > 0.0) ? (ISC_A * max(1.0 + ISC_TC_PER_C * dt_c, 0.1)) : 0.0;
         cmrr_db_eff = CMRR_DB + CMRR_TC_DB_PER_C * dt_c;
         psrr_db_eff = PSRR_DB + PSRR_TC_DB_PER_C * dt_c;
@@ -227,10 +231,36 @@ module configurable_opamp(inp, inn, out, vdd, vss);
             V(n_noi) <+ 0.0;
         end
 
-        // Differential open-loop chain (pass branch potentials directly into laplace_nd;
-        // always unconditional to satisfy Spectre VACOMP-1840).
-        v_diff = laplace_nd(V(inp) - V(inn) + vos_eff + V(n_noi), numer, denom);
-        v_diff = laplace_nd(v_diff, fp2_numer, fp2_denom);
+        // Differential open-loop dominant-pole stage (pass branch potentials directly into
+        // laplace_nd; always unconditional to satisfy Spectre VACOMP-1840).
+        v_dom_lin = laplace_nd(V(inp) - V(inn) + vos_eff + V(n_noi), numer, denom);
+
+        // P1: Anti-windup dominant-pole gm-C slew stage (active when SR_V_PER_S > 0).
+        // Scaled to C_dom = 1 nF (mA-scale currents for clean Spectre Newton convergence):
+        //   Imax = C_dom * SR, Vsat = SR / (2*pi*GBW) -> exact small-signal GBW, exact large-signal SR, zero windup.
+        if (SR_V_PER_S > 0.0) begin
+            gm_sr = 2.0 * `M_PI * GBW_HZ;
+            vd_sr = V(inp) - V(inn) + vos_eff + V(n_noi);
+            if (vd_sr >= 0.0) begin
+                v_sat_sr = sr_eff / gm_sr;
+                if (v_sat_sr < 1.0e-6)
+                    v_sat_sr = 1.0e-6;
+                i_gm_sr = 1.0e-9 * sr_eff * tanh(vd_sr / v_sat_sr);
+            end else begin
+                v_sat_sr = sr_neg_eff / gm_sr;
+                if (v_sat_sr < 1.0e-6)
+                    v_sat_sr = 1.0e-6;
+                i_gm_sr = 1.0e-9 * sr_neg_eff * tanh(vd_sr / v_sat_sr);
+            end
+            I(n_dom) <+ -i_gm_sr + V(n_dom) * (1.0e-9 * wp) + 1.0e-9 * ddt(V(n_dom));
+            V(n_stage1) <+ V(n_dom);
+        end else begin
+            I(n_dom) <+ V(n_dom);
+            V(n_stage1) <+ v_dom_lin;
+        end
+
+        // Higher-order poles & zero cascaded unconditionally after dominant pole (both linear & slew paths).
+        v_diff = laplace_nd(V(n_stage1), fp2_numer, fp2_denom);
         v_diff = laplace_nd(v_diff, fp3_numer, fp3_denom);
         v_diff = laplace_nd(v_diff, fz_numer, fz_denom);
 
@@ -247,22 +277,6 @@ module configurable_opamp(inp, inn, out, vdd, vss);
 
         v_raw = v_diff + v_cm + v_ps + v_ps_m;
         v_out_eff = v_raw;
-
-        // P1: Anti-windup dominant-pole gm-C slew stage (active when SR_V_PER_S > 0).
-        // Scaled to C_dom = 1 nF (mA-scale currents for clean Spectre Newton convergence):
-        //   Imax = C_dom * SR, Vsat = SR / (2*pi*GBW) -> exact small-signal GBW, exact large-signal SR, zero windup.
-        if (SR_V_PER_S > 0.0) begin
-            gm_sr = 2.0 * `M_PI * GBW_HZ;
-            v_sat_sr = sr_eff / gm_sr;
-            if (v_sat_sr < 1.0e-6)
-                v_sat_sr = 1.0e-6;
-            i_gm_sr = 1.0e-9 * sr_eff * tanh((V(inp) - V(inn) + vos_eff + V(n_noi)) / v_sat_sr);
-            I(n_dom) <+ -i_gm_sr + V(n_dom) * (1.0e-9 * wp) + 1.0e-9 * ddt(V(n_dom));
-            v_out_eff = V(n_dom) + v_cm + v_ps + v_ps_m;
-        end else begin
-            I(n_dom) <+ V(n_dom);
-            v_out_eff = v_raw;
-        end
 
         // P2: Optional weak polynomial distortion (disabled when THD_A2=THD_A3=0)
         if ((THD_A2 != 0.0 || THD_A3 != 0.0) && (V(vdd) > V(vss))) begin
@@ -281,7 +295,7 @@ module configurable_opamp(inp, inn, out, vdd, vss);
                 v_out_eff = v_mid + v_half * tanh((v_out_eff - v_mid) / v_half);
         end
 
-        // Optional internal series ROUT_OHM and smooth tanh ISC short-circuit current clamp.
+        // Optional internal series ROUT_OHM, shunt COUT_F, and smooth tanh ISC clamp.
         if (ENABLE_INTERNAL_ROUT != 0.0 && ROUT_OHM > 0.0) begin
             V(n_int) <+ v_out_eff;
             i_out_raw = V(n_int, out) / ROUT_OHM;
@@ -289,6 +303,8 @@ module configurable_opamp(inp, inn, out, vdd, vss);
                 I(n_int, out) <+ isc_eff * tanh(i_out_raw / isc_eff);
             else
                 I(n_int, out) <+ i_out_raw;
+            if (COUT_F > 0.0)
+                I(out) <+ COUT_F * ddt(V(out));
         end else begin
             V(n_int) <+ 0.0;
             V(out) <+ v_out_eff;

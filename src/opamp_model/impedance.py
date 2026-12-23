@@ -23,8 +23,32 @@ from opamp_model.plot_style import (
 def zin_diff(cfg: OpampConfig, frequency_hz: NDArray[np.float64]) -> NDArray[np.complex128]:
     """Return differential input impedance vs frequency (Rin || Cin)."""
     omega = 2.0 * np.pi * frequency_hz.astype(np.float64)
-    cap = 1.0 / (1j * omega * cfg.cin_f) if cfg.cin_f > 0.0 else np.inf
-    return 1.0 / (1.0 / cfg.rin_ohm + 1.0 / cap)
+    y = np.zeros_like(omega, dtype=np.complex128)
+    if cfg.rin_ohm > 0.0:
+        y = y + (1.0 / cfg.rin_ohm)
+    if cfg.cin_f > 0.0:
+        y = y + (1j * omega * cfg.cin_f)
+    if np.all(y == 0.0):
+        return np.full_like(omega, np.inf + 0.0j, dtype=np.complex128)
+    return (1.0 / y).astype(np.complex128)
+
+
+def zic(cfg: OpampConfig, frequency_hz: NDArray[np.float64]) -> NDArray[np.complex128]:
+    """Return per-pin common-mode input impedance vs frequency (Rcm || Ccm).
+
+    Matches ``configurable_opamp.va`` where each input pin (``inp``, ``inn``)
+    has shunt ``RCM_OHM || CCM_F`` to ground. When both pins are tied together,
+    total common-mode admittance is ``2 / zic(cfg, f)``.
+    """
+    omega = 2.0 * np.pi * frequency_hz.astype(np.float64)
+    y = np.zeros_like(omega, dtype=np.complex128)
+    if cfg.rcm_ohm > 0.0:
+        y = y + (1.0 / cfg.rcm_ohm)
+    if cfg.ccm_f > 0.0:
+        y = y + (1j * omega * cfg.ccm_f)
+    if np.all(y == 0.0):
+        return np.full_like(omega, np.inf + 0.0j, dtype=np.complex128)
+    return (1.0 / y).astype(np.complex128)
 
 
 def zout(cfg: OpampConfig, frequency_hz: NDArray[np.float64]) -> NDArray[np.complex128]:

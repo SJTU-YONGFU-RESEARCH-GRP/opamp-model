@@ -63,9 +63,9 @@ def test_render_ngspice_thd_netlist_polynomial() -> None:
 
 
 def test_render_spectre_tran_netlists() -> None:
-    """Rendered Spectre TRAN netlists carry macromodel parameters."""
+    """Rendered Spectre TRAN netlists instantiate configurable_opamp.va."""
     repo = package_root()
-    cfg = OpampConfig(gbw_hz=8.0e6, nl_a2=2.0e4)
+    cfg = OpampConfig(gbw_hz=8.0e6, nl_a2=2.0e4, slew_pos_vps=12.0e6, slew_neg_vps=-6.0e6)
     slew = render_spectre_slew_netlist(
         repo / "testbench" / "spectre" / "slew_follower.scs",
         cfg,
@@ -82,7 +82,11 @@ def test_render_spectre_tran_netlists() -> None:
         dt_s=2.0e-6,
     )
     assert "tran tran" in slew
-    assert "Bout (out 0) bsource v=" in thd
+    assert "configurable_opamp.va" in slew
+    assert "SR_NEG_V_PER_S=sr_neg" in slew
+    assert "configurable_opamp.va" in thd
+    assert "THD_A2=thd_a2" in thd
+    assert "Bout" not in thd
 
 
 @pytest.mark.skipif(not _NGSPICE_AVAILABLE, reason="ngspice not on PATH")

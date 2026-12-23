@@ -39,13 +39,13 @@
       "source": "ngspice_wrdata"
     },
     "peak_db": {
-      "value": -0.0015844708234347138,
+      "value": 0.009559117904100134,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_wrdata"
     },
     "peak_freq_hz": {
-      "value": 501187.234,
+      "value": 1000000.0,
       "unit": "Hz",
       "status": "reported",
       "source": "ngspice_wrdata"
@@ -123,7 +123,13 @@
       "source": "cmrr_bench"
     },
     "psrr_db": {
-      "value": 80.00043427059433,
+      "value": 79.9995657163751,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_psrr"
+    },
+    "psrr_hf_db": {
+      "value": 39.9995657163751,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_psrr"
@@ -135,7 +141,7 @@
       "source": "ngspice_wrdata"
     },
     "psrr_vs_f": {
-      "value": 80.00043427059433,
+      "value": 79.9995657163751,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_psrr"
@@ -161,33 +167,33 @@
       "source": "OpampNoiseConfig"
     },
     "integrated_noise_rms_v": {
-      "value": 0.0023884777563361113,
+      "value": 0.0023884774675764376,
       "unit": "V",
       "status": "reported",
-      "source": "ngspice_noise_merge"
+      "source": "ngspice_native_noise_merge"
     },
     "en_in_spot_1khz_v_per_sqrt_hz": {
       "value": 5.244044240850758e-09,
       "unit": "V/sqrt(Hz)",
       "status": "reported",
-      "source": "ngspice_noise_merge"
+      "source": "ngspice_native_noise_merge"
     },
     "en_out_spot_1khz_v_per_sqrt_hz": {
-      "value": 3.708099225036903e-05,
+      "value": 3.708098654596201e-05,
       "unit": "V/sqrt(Hz)",
       "status": "reported",
-      "source": "ngspice_noise_merge"
+      "source": "ngspice_native_noise_merge"
     }
   },
   "large_signal": {
     "slew_pos_vps": {
-      "value": 10000000.000000007,
+      "value": 9998321.197372397,
       "unit": "V/s",
       "status": "reported",
       "source": "ngspice_tran_wrdata"
     },
     "slew_neg_vps": {
-      "value": -9545992.885900017,
+      "value": -8984621.04283617,
       "unit": "V/s",
       "status": "reported",
       "source": "ngspice_tran_wrdata"
@@ -233,7 +239,7 @@
   },
   "gm": {
     "gm_s": {
-      "value": 0.001,
+      "value": 0.0010000000000049349,
       "unit": "S",
       "status": "reported",
       "source": "ngspice_wrdata"

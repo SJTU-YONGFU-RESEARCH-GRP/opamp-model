@@ -9,6 +9,7 @@ from opamp_model.config import (
     OpampNoiseConfig,
     TiaConfig,
 )
+from opamp_model.gm import simulate_gm_ac
 from opamp_model.model import simulate_ac, simulate_noise, simulate_stb
 from opamp_model.tia import simulate_tia_ac
 
@@ -23,10 +24,11 @@ __all__ = [
     "plot_bode",
     "simulate_ac",
     "simulate_cmrr",
+    "simulate_gm_ac",
     "simulate_noise",
     "simulate_psrr",
     "simulate_stb",
     "simulate_tia_ac",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.4.0"

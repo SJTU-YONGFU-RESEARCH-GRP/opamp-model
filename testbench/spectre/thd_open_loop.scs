@@ -1,21 +1,41 @@
-// Open-loop THD — memoryless polynomial (Python tran.py parity).
+// Open-loop THD — Cadence Spectre + configurable_opamp.va polynomial distortion.
+//
+// Driven differentially around 0 V with symmetric supplies (+v_half / -v_half)
+// so common-mode DC shift is zero and THD_A2 / THD_A3 map cleanly to nl_a2 / nl_a3.
 //
 // Run via: python scripts/run_thd.py --simulator spectre
 
 simulator lang=spectre
 
-parameters vcm=PLACEHOLDER_VCM
-parameters amp=PLACEHOLDER_AMP
-parameters freq_hz=PLACEHOLDER_FREQ
-parameters tstop=PLACEHOLDER_TSTOP
-parameters tstep=PLACEHOLDER_TSTEP
+include "./testbench/spectre/opamp_include.scs"
 
-VDD (vdd 0) vsource dc=1.8
-VSS (vss 0) vsource dc=0
-VCM (inn 0) vsource dc=vcm type=dc
-VSIN (inp 0) vsource type=sine dc=vcm ampl=amp freq=freq_hz
-Bout (out 0) bsource v=PLACEHOLDER_POLY_EXPR
-ROUT (out 0) resistor r=100
+parameters v_half=0.9
+parameters amp=1m
+parameters freq_hz=1k
+parameters a0_db=80
+parameters gbw_hz=10Meg
+parameters fp2_hz=0
+parameters fp3_hz=0
+parameters fz_hz=0
+parameters thd_a2=0
+parameters thd_a3=0
+parameters rout_ohm=100
+parameters tstop=20m
+parameters tstep=1u
+
+VDD (vdd 0) vsource dc=v_half
+VSS (vss 0) vsource dc=-v_half
+VSINP (inp 0) vsource type=sine dc=0 ampl=0.5*amp freq=freq_hz
+VSINN (inn 0) vsource type=sine dc=0 ampl=-0.5*amp freq=freq_hz
+
+XOP (inp inn out vdd vss) configurable_opamp \
+    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
+    CMRR_DB=200 PSRR_DB=200 \
+    SR_V_PER_S=0 VOH_DROP_V=0 VOL_DROP_V=0 \
+    THD_A2=thd_a2 THD_A3=thd_a3 \
+    ROUT_OHM=rout_ohm COUT_F=0 ENABLE_NOISE=0
+
+ROUT (out 0) resistor r=rout_ohm
 
 save out
-tran tran stop=tstop step=tstep
+tran tran stop=tstop maxstep=tstep

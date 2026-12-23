@@ -139,7 +139,7 @@ def test_read_spectre_supply_transfer_psf_mocked() -> None:
 
 @pytest.mark.skipif(not _ngspice_available(), reason="ngspice not on PATH")
 def test_ngspice_psrr_matches_python(tmp_path: Path) -> None:
-    """ngspice PSRR curve aligns with Python single-pole feedthrough model."""
+    """ngspice PSRR curve aligns with Python proper zero roll-off feedthrough model."""
     cfg = OpampConfig(psrr_db=80.0, psrr_pole_hz=100.0)
     py = simulate_psrr(cfg)
     try:
@@ -148,6 +148,7 @@ def test_ngspice_psrr_matches_python(tmp_path: Path) -> None:
         pytest.skip("ngspice not available")
     assert ng["psrr_dc_db"] == pytest.approx(py["psrr_dc_db"], abs=0.1)
     assert ng["psrr_db"][-1] == pytest.approx(py["psrr_db"][-1], abs=0.5)
+    assert ng["psrr_db"][-1] < ng["psrr_dc_db"] - 60.0
 
 
 @pytest.mark.skipif(not _spectre_available(), reason="Cadence Spectre not available")
@@ -165,6 +166,7 @@ def test_simulate_psrr_spectre_matches_python(tmp_path: Path) -> None:
         pytest.skip("Spectre PSRR trace near zero in PSF (VA AC path); parser OK")
     assert sp["psrr_dc_db"] == pytest.approx(py["psrr_dc_db"], abs=1.0)
     assert sp["psrr_db"][-1] == pytest.approx(py["psrr_db"][-1], abs=2.0)
+    assert sp["psrr_db"][-1] < sp["psrr_dc_db"] - 60.0
 
 
 @pytest.mark.skipif(not _spectre_available(), reason="Cadence Spectre not available")

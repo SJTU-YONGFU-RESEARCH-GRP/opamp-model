@@ -102,17 +102,20 @@ def test_render_ngspice_tia_netlist_substitutes_params() -> None:
 
 
 def test_render_spectre_tia_netlist_substitutes_params() -> None:
-    """Rendered Spectre TIA netlist carries macromodel and Norton injection scale."""
+    """Rendered Spectre TIA netlist instantiates configurable_tia.va with native isource."""
     repo = package_root()
     template = repo / "testbench" / "spectre" / "run_tia_ac.scs"
-    cfg = OpampConfig(a0_db=80.0, gbw_hz=10.0e6)
+    cfg = OpampConfig(a0_db=80.0, gbw_hz=10.0e6, fp2_hz=50.0e6, fp3_hz=120.0e6, fz_hz=30.0e6)
     tia = TiaConfig(rf_ohm=100.0e3)
     text = render_spectre_tia_netlist(template, cfg, tia, repo_root=repo)
-    a0 = max(cfg.a0_linear, 1.0)
-    iinj_mag = 1.0 + tia.rf_ohm / a0
-    assert "EAUX (n1 0 inp inn) vcvs" in text
-    assert f"parameters iinj_mag={iinj_mag}" in text or f"parameters iinj_mag={iinj_mag:.12g}" in text
-    assert "VINJ (iin 0) vsource" in text
+    assert "ahdl_include" in text
+    assert "configurable_tia.va" in text
+    assert "XTIA (iin inp inn out vdd vss) configurable_tia" in text
+    assert "IIN (0 iin) isource dc=0 type=dc mag=1 phase=0" in text
+    assert "parameters fp2_hz=" in text
+    assert "parameters fp3_hz=" in text
+    assert "parameters fz_hz=" in text
+    assert "EAUX" not in text
 
 
 @pytest.mark.skipif(not _NGSPICE_AVAILABLE, reason="ngspice not on PATH")
