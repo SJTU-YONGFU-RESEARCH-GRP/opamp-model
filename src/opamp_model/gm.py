@@ -59,14 +59,15 @@ def transconductance_transfer(
 ) -> NDArray[np.complex128]:
     """Return loaded voltage transfer V_out / V_diff.
 
-    Ideal VCCS ``I_out = gm * (Vin+ - Vin-)`` with output shunt ``Rout || Cout``:
+    Ideal VCCS sinking ``I_out(out -> gnd) = gm * (Vin+ - Vin-)`` into output shunt
+    ``Rout || Cout`` (matches ngspice ``G1 iout 0 inp inn`` and ``configurable_gm.va``):
 
-    ``H(s) = gm * Z_out(s)``.
+    ``H(s) = -gm * Z_out(s)``.
     """
     _ = noise
     f = np.atleast_1d(np.asarray(frequency_hz, dtype=np.float64))
     return np.atleast_1d(
-        np.asarray(gm_cfg.gm_s * zout_gm(gm_cfg, f), dtype=np.complex128)
+        np.asarray(-gm_cfg.gm_s * zout_gm(gm_cfg, f), dtype=np.complex128)
     )
 
 
@@ -224,7 +225,7 @@ def plot_gm_bode(
     ax_phase.semilogx(result["frequency_hz"], result["phase_deg"], color=LINE_COLORS["gain"], linewidth=LINEWIDTH_MAIN)
     ax_phase.set_ylabel("Phase (deg)", fontsize=13)
     ax_phase.set_xlabel("Frequency (Hz)", fontsize=13)
-    ax_phase.axhline(-90.0, color="#888888", linewidth=1.0, linestyle="--")
+    ax_phase.axhline(90.0, color="#888888", linewidth=1.0, linestyle="--")
     ax_phase.set_title(f"{title} — Phase", fontsize=14)
     apply_style(ax_phase)
     fig.tight_layout()
@@ -289,7 +290,7 @@ def write_gm_ac_report(
         f"| Rout | {gm_cfg.rout_ohm:.6g} | Ω |",
         f"| Cout | {gm_cfg.cout_f:.6g} | F |",
         "",
-        "Loaded transfer: ``V_out / V_diff = gm · (Rout || Cout)``.",
+        "Loaded transfer: ``V_out / V_diff = -gm · (Rout || Cout)``.",
         "",
         "## Metrics",
         "",

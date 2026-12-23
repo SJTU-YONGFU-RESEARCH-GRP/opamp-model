@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 08:40:47 UTC
+- **Generated:** 2026-12-23 14:19:18 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters
@@ -42,9 +42,9 @@ Input-referred noise RMS on the step window: **0.0001126 V**. Dashed curves show
 | --- | --- | --- | --- |
 | `slew_pos_vps` | 9.99234e+06 | V/s | reported |
 | `slew_neg_vps` | -8.98464e+06 | V/s | reported |
-| `thd_db` | -46.0512 | dB | reported |
-| `hd2_db` | -46.071 | dB | reported |
-| `hd3_db` | -70.3682 | dB | reported |
+| `thd_db` | -46.0669 | dB | reported |
+| `hd2_db` | -46.0786 | dB | reported |
+| `hd3_db` | -74.5429 | dB | reported |
 
 
 ## Artifacts

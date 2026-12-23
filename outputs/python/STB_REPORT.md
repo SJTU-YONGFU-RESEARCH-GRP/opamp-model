@@ -1,7 +1,7 @@
 # STB / loop-gain bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 08:38:14 UTC
+- **Generated:** 2026-12-23 14:16:38 UTC
 - **Feedback factor β:** 1
 
 ### Macromodel parameters
@@ -63,10 +63,10 @@
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
 | `cmrr_db` | 90 | dB | reported |
-| `psrr_db` | 80.0004 | dB | reported |
-| `psrr_hf_db` | — | dB | planned |
+| `psrr_db` | 79.9996 | dB | reported |
+| `psrr_hf_db` | 39.9996 | dB | reported |
 | `acm_db` | -10 | dB | reported |
-| `psrr_vs_f` | 80.0004 | dB | reported |
+| `psrr_vs_f` | 79.9996 | dB | reported |
 
 ### Noise
 
@@ -83,8 +83,8 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 9.99267e+06 | V/s | reported |
-| `slew_neg_vps` | -9.59457e+06 | V/s | reported |
+| `slew_pos_vps` | 9.99109e+06 | V/s | reported |
+| `slew_neg_vps` | -9.03233e+06 | V/s | reported |
 | `thd_db` | -46.0189 | dB | reported |
 | `hd2_db` | -46.0355 | dB | reported |
 | `hd3_db` | -71.007 | dB | reported |

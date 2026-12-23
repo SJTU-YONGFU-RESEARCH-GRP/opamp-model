@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 08:38:54 UTC
+- **Generated:** 2026-12-23 14:17:17 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters

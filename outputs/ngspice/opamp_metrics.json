@@ -199,19 +199,19 @@
       "source": "ngspice_tran_wrdata"
     },
     "thd_db": {
-      "value": -45.18472691245374,
+      "value": -46.02206203108715,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_tran_wrdata"
     },
     "hd2_db": {
-      "value": -45.18822825685901,
+      "value": -46.03823776268215,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_tran_wrdata"
     },
     "hd3_db": {
-      "value": -87.1301140585326,
+      "value": -71.13092302572211,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_tran_wrdata"

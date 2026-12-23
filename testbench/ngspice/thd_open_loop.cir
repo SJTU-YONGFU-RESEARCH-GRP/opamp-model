@@ -17,7 +17,7 @@ VDD vdd 0 DC 1.8
 VSS vss 0 DC 0
 VCM inn 0 DC {vcm}
 VSIN inp 0 SIN({vcm} {amp} {freq} 0 0 0)
-Bout out 0 V = { {a0}*(V(inp)-V(inn)) + {a2}*pow(V(inp)-V(inn),2) + {a3}*pow(V(inp)-V(inn),3) }
+Bout out 0 V = { {a0}*(V(inp)-V(inn)) + {a2}*(V(inp)-V(inn))*(V(inp)-V(inn)) + {a3}*(V(inp)-V(inn))*(V(inp)-V(inn))*(V(inp)-V(inn)) }
 ROUT out 0 100
 
 .tran {tstep} {tstop}

@@ -1,7 +1,7 @@
 # AC open-loop bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 08:38:36 UTC
+- **Generated:** 2026-12-23 14:17:00 UTC
 - **Noise model:** enabled
 
 ### Macromodel parameters
@@ -43,8 +43,8 @@
 | `gbw_hz` | 10 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
-| `peak_db` | -0.00158447 | dB | reported |
-| `peak_freq_hz` | 501.187 k | Hz | reported |
+| `peak_db` | 0.00955912 | dB | reported |
+| `peak_freq_hz` | 1 M | Hz | reported |
 
 ### Impedance
 
@@ -62,10 +62,10 @@
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
 | `cmrr_db` | 90 | dB | reported |
-| `psrr_db` | 80.0004 | dB | reported |
-| `psrr_hf_db` | — | dB | planned |
+| `psrr_db` | 79.9996 | dB | reported |
+| `psrr_hf_db` | 39.9996 | dB | reported |
 | `acm_db` | -10 | dB | reported |
-| `psrr_vs_f` | 80.0004 | dB | reported |
+| `psrr_vs_f` | 79.9996 | dB | reported |
 
 ### Noise
 
@@ -82,8 +82,8 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 1e+07 | V/s | reported |
-| `slew_neg_vps` | -9.54599e+06 | V/s | reported |
+| `slew_pos_vps` | 9.99832e+06 | V/s | reported |
+| `slew_neg_vps` | -8.98462e+06 | V/s | reported |
 | `thd_db` | -45.1847 | dB | reported |
 | `hd2_db` | -45.1882 | dB | reported |
 | `hd3_db` | -87.1301 | dB | reported |

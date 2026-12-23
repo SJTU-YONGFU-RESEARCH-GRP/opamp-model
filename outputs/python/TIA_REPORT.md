@@ -1,7 +1,7 @@
 # TIA AC bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 08:38:24 UTC
+- **Generated:** 2026-12-23 14:16:48 UTC
 - **Transfer:** Vout / Iin (Ω)
 
 ### Macromodel parameters

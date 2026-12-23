@@ -1,7 +1,7 @@
 # AC compensation / gain peaking
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 08:38:46 UTC
+- **Generated:** 2026-12-23 14:17:10 UTC
 - **Metric:** `peak_db` — max excess gain over ideal single-pole rolloff in [0.1×GBW, 1e+01×GBW]
 
 ### Macromodel parameters

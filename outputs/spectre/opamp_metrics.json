@@ -15,19 +15,19 @@
   },
   "ac": {
     "a0_db": {
-      "value": 80.00013299194543,
+      "value": 79.99999565705735,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_psf"
     },
     "gbw_hz": {
-      "value": 10000177.72346033,
+      "value": 9999999.95533895,
       "unit": "Hz",
       "status": "reported",
       "source": "spectre_psf"
     },
     "phase_margin_deg": {
-      "value": 90.00572043867724,
+      "value": 90.00572957796442,
       "unit": "deg",
       "status": "reported",
       "source": "spectre_psf"
@@ -39,7 +39,7 @@
       "source": "spectre_psf"
     },
     "peak_db": {
-      "value": 0.009573888477035553,
+      "value": 0.009559102686715448,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_psf"
@@ -53,19 +53,19 @@
   },
   "stb": {
     "a0_db": {
-      "value": 80.00013299194543,
+      "value": 79.99999565705735,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_psf"
     },
     "gbw_hz": {
-      "value": 10000177.72346033,
+      "value": 9999999.95533895,
       "unit": "Hz",
       "status": "reported",
       "source": "spectre_psf"
     },
     "phase_margin_deg": {
-      "value": 90.00572043867724,
+      "value": 90.00572957796442,
       "unit": "deg",
       "status": "reported",
       "source": "spectre_psf"
@@ -117,7 +117,7 @@
   },
   "cmrr_psrr": {
     "cmrr_db": {
-      "value": 90.00013733488808,
+      "value": 90.0,
       "unit": "dB",
       "status": "reported",
       "source": "cmrr_bench"

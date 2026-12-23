@@ -38,7 +38,10 @@ def test_render_noise_netlist_has_noise_and_ac() -> None:
     assert "Eaux n1 0 inp_eff inn" in text
     assert "Rfp2 n2 n3" in text
     assert "Rfp3 n4 n5" in text
-    assert "Bfz n4 0 V=laplace" in text
+    assert "Efz_buf n_fzin 0 n3 0 1" in text
+    assert "Rfz n_fzin n_fzsum" in text
+    assert "noisy=0" in text
+    assert "Hfz n4 0 Vfz_sense" in text
     assert "wrdata noise_spectrum.raw" in text
 
 

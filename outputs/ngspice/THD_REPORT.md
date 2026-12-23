@@ -1,7 +1,7 @@
 # THD / large-signal sine bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 08:38:56 UTC
+- **Generated:** 2026-12-23 14:17:19 UTC
 - **Noise model:** enabled
 - **Sine:** 0.001 V peak @ 1000 Hz
 - **Nonlinearity:** nl_a2=100000, nl_a3=1e+07
@@ -44,17 +44,17 @@ Input-referred transient noise RMS over the simulated window: **3.515e-06 V** (d
 | --- | --- | --- | --- |
 | `slew_pos_vps` | 9.99832e+06 | V/s | reported |
 | `slew_neg_vps` | -8.98462e+06 | V/s | reported |
-| `thd_db` | -45.1847 | dB | reported |
-| `hd2_db` | -45.1882 | dB | reported |
-| `hd3_db` | -87.1301 | dB | reported |
+| `thd_db` | -46.0221 | dB | reported |
+| `hd2_db` | -46.0382 | dB | reported |
+| `hd3_db` | -71.1309 | dB | reported |
 
 
 ### Distortion summary
 
-- THD: **-45.18 dB**
-- HD2: **-45.19 dB**
-- HD3: **-87.13 dB**
-- Fundamental magnitude: 10.0008 V
+- THD: **-46.02 dB**
+- HD2: **-46.04 dB**
+- HD3: **-71.13 dB**
+- Fundamental magnitude: 10.0083 V
 
 ## Artifacts
 

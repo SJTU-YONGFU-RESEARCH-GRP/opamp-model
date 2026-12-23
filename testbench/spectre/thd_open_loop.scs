@@ -19,7 +19,15 @@ parameters fp3_hz=0
 parameters fz_hz=0
 parameters thd_a2=0
 parameters thd_a3=0
+parameters vos_v=0
+parameters vos_tc_v_per_c=0
+parameters isc_a=0
+parameters isc_tc_per_c=0
+parameters enable_internal_rout=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
 parameters rout_ohm=100
+parameters cout_f=2p
 parameters tstop=20m
 parameters tstep=1u
 
@@ -32,8 +40,12 @@ XOP (inp inn out vdd vss) configurable_opamp \
     A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
     CMRR_DB=200 PSRR_DB=200 \
     SR_V_PER_S=0 VOH_DROP_V=0 VOL_DROP_V=0 \
+    VOS_V=vos_v VOS_TC_V_PER_C=vos_tc_v_per_c \
+    ISC_A=isc_a ISC_TC_PER_C=isc_tc_per_c \
+    ENABLE_INTERNAL_ROUT=enable_internal_rout \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
     THD_A2=thd_a2 THD_A3=thd_a3 \
-    ROUT_OHM=rout_ohm COUT_F=0 ENABLE_NOISE=0
+    ROUT_OHM=rout_ohm COUT_F=cout_f ENABLE_NOISE=0
 
 ROUT (out 0) resistor r=rout_ohm
 

@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 08:38:28 UTC
+- **Generated:** 2026-12-23 14:16:53 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters

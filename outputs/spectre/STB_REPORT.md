@@ -1,7 +1,7 @@
 # STB / loop-gain bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 08:39:38 UTC
+- **Generated:** 2026-12-23 14:18:02 UTC
 - **Feedback factor β:** 1
 
 ### Macromodel parameters
@@ -31,8 +31,8 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `a0_db` | 80.0001 | dB | reported |
-| `gbw_hz` | 10.0002 M | Hz | reported |
+| `a0_db` | 80 | dB | reported |
+| `gbw_hz` | 10 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
 
@@ -40,8 +40,8 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `a0_db` | 80.0001 | dB | reported |
-| `gbw_hz` | 10.0002 M | Hz | reported |
+| `a0_db` | 80 | dB | reported |
+| `gbw_hz` | 10 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
 | `peak_db` | 0.00957389 | dB | reported |
@@ -62,9 +62,9 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `cmrr_db` | 90.0001 | dB | reported |
+| `cmrr_db` | 90 | dB | reported |
 | `psrr_db` | 79.9996 | dB | reported |
-| `psrr_hf_db` | — | dB | planned |
+| `psrr_hf_db` | 39.9996 | dB | reported |
 | `acm_db` | -10 | dB | reported |
 | `psrr_vs_f` | 79.9996 | dB | reported |
 
@@ -83,11 +83,11 @@
 
 | Metric | Value | Unit | Status |
 | --- | --- | --- | --- |
-| `slew_pos_vps` | 1e+07 | V/s | reported |
-| `slew_neg_vps` | -9.47042e+06 | V/s | reported |
-| `thd_db` | -46.0512 | dB | reported |
-| `hd2_db` | -46.071 | dB | reported |
-| `hd3_db` | -70.3682 | dB | reported |
+| `slew_pos_vps` | 9.99234e+06 | V/s | reported |
+| `slew_neg_vps` | -8.98464e+06 | V/s | reported |
+| `thd_db` | -46.0669 | dB | reported |
+| `hd2_db` | -46.0786 | dB | reported |
+| `hd3_db` | -74.5429 | dB | reported |
 
 
 ## Artifacts

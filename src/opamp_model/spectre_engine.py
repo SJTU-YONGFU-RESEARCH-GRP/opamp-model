@@ -153,6 +153,49 @@ def _absolutize_spectre_includes(text: str, repo_root: Path) -> str:
     return _SCS_AHDL_INCLUDE.sub(_va_repl, text)
 
 
+def _common_va_overrides(cfg: OpampConfig) -> dict[str, str]:
+    """Return VA DC/output/temperature-drift parameter overrides from ``OpampConfig``."""
+    return {
+        "vos_v": _format_param(cfg.vos_v),
+        "vos_tc_v_per_c": _format_param(cfg.vos_tc_v_per_c),
+        "ib_a": _format_param(cfg.ib_a),
+        "ios_a": _format_param(cfg.ios_a),
+        "iq_a": _format_param(cfg.iq_a),
+        "isc_a": _format_param(cfg.isc_a),
+        "isc_tc_per_c": _format_param(cfg.isc_tc_per_c),
+        "sr_tc_per_c": _format_param(cfg.sr_tc_per_c),
+        "cmrr_tc_db_per_c": _format_param(cfg.cmrr_tc_db_per_c),
+        "psrr_tc_db_per_c": _format_param(cfg.psrr_tc_db_per_c),
+        "enable_internal_rout": _format_param(1 if cfg.enable_internal_rout else 0),
+        "enable_temp_drift": _format_param(1 if cfg.enable_temp_drift else 0),
+        "tnom_c": _format_param(cfg.tnom_c),
+    }
+
+
+def _strip_external_rout_cout(text: str, *, is_noise: bool = False) -> str:
+    """Omit external shunt ROUT/COUT when ``ENABLE_INTERNAL_ROUT=1`` is active in VA."""
+    text = re.sub(
+        r"^ROUT\s+\(out\s+0\)\s+resistor\b.*$",
+        "// ROUT external omitted (ENABLE_INTERNAL_ROUT=1)",
+        text,
+        flags=re.MULTILINE,
+    )
+    text = re.sub(
+        r"^COUT\s+\(out\s+0\)\s+capacitor\b.*$",
+        "// COUT external omitted (ENABLE_INTERNAL_ROUT=1)",
+        text,
+        flags=re.MULTILINE,
+    )
+    if is_noise:
+        text = re.sub(
+            r"^noise\s+noise\s+(.*)\boprobe=ROUT\b(.*)$",
+            r"noise (out 0) noise \1\2",
+            text,
+            flags=re.MULTILINE,
+        )
+    return text
+
+
 def render_spectre_ac_netlist(
     template_path: Path,
     cfg: OpampConfig,
@@ -184,6 +227,7 @@ def render_spectre_ac_netlist(
         "f_start": _format_param(cfg.sweep.f_start_hz),
         "f_stop": _format_param(cfg.sweep.f_stop_hz),
         "dec": _format_param(cfg.sweep.points_per_decade),
+        **_common_va_overrides(cfg),
     }
     for name, value in overrides.items():
         text = re.sub(
@@ -192,6 +236,8 @@ def render_spectre_ac_netlist(
             text,
             flags=re.MULTILINE,
         )
+    if cfg.enable_internal_rout:
+        text = _strip_external_rout_cout(text)
     return _absolutize_spectre_includes(text, root)
 
 
@@ -211,6 +257,7 @@ def render_spectre_psrr_netlist(
         "fp3_hz": _format_param(cfg.fp3_hz),
         "fz_hz": _format_param(cfg.fz_hz),
         "cmrr_db": _format_param(cfg.cmrr_db),
+        "cmrr_pole_hz": _format_param(cfg.cmrr_pole_hz),
         "psrr_db": _format_param(cfg.psrr_db),
         "psrr_pole_hz": _format_param(cfg.psrr_pole_hz),
         "psrr_minus_db": _format_param(cfg.psrr_minus_db),
@@ -222,6 +269,7 @@ def render_spectre_psrr_netlist(
         "f_start": _format_param(cfg.sweep.f_start_hz),
         "f_stop": _format_param(cfg.sweep.f_stop_hz),
         "dec": _format_param(cfg.sweep.points_per_decade),
+        **_common_va_overrides(cfg),
     }
     for name, value in overrides.items():
         text = re.sub(
@@ -230,6 +278,8 @@ def render_spectre_psrr_netlist(
             text,
             flags=re.MULTILINE,
         )
+    if cfg.enable_internal_rout:
+        text = _strip_external_rout_cout(text)
     return _absolutize_spectre_includes(text, root)
 
 
@@ -319,6 +369,7 @@ def render_spectre_noise_netlist(
         "f_start": _format_param(cfg.sweep.f_start_hz),
         "f_stop": _format_param(cfg.sweep.f_stop_hz),
         "dec": _format_param(cfg.sweep.points_per_decade),
+        **_common_va_overrides(cfg),
     }
     for name, value in overrides.items():
         text = re.sub(
@@ -328,6 +379,8 @@ def render_spectre_noise_netlist(
             flags=re.MULTILINE,
         )
     text = text.replace("PLACEHOLDER_RN", _format_param(rn_white))
+    if cfg.enable_internal_rout:
+        text = _strip_external_rout_cout(text, is_noise=True)
     return _absolutize_spectre_includes(text, root)
 
 
@@ -988,9 +1041,11 @@ def render_spectre_slew_netlist(
         "vsw_high": _format_param(cfg.vswing_high_v),
         "vsw_low": _format_param(cfg.vswing_low_v),
         "rout_ohm": _format_param(cfg.rout_ohm),
+        "cout_f": _format_param(cfg.cout_f),
         "tstop": _format_param(duration_s),
         "tstep": _format_param(dt_s),
         "pulse_period": _format_param(pulse_period),
+        **_common_va_overrides(cfg),
     }
     for name, value in overrides.items():
         text = re.sub(
@@ -999,6 +1054,8 @@ def render_spectre_slew_netlist(
             text,
             flags=re.MULTILINE,
         )
+    if cfg.enable_internal_rout:
+        text = _strip_external_rout_cout(text)
     return _absolutize_spectre_includes(text, root)
 
 
@@ -1149,8 +1206,10 @@ def render_spectre_thd_netlist(
         "thd_a2": _format_param(thd_a2),
         "thd_a3": _format_param(thd_a3),
         "rout_ohm": _format_param(cfg.rout_ohm),
+        "cout_f": _format_param(cfg.cout_f),
         "tstop": _format_param(duration_s),
         "tstep": _format_param(dt_s),
+        **_common_va_overrides(cfg),
     }
     for name, value in overrides.items():
         text = re.sub(
@@ -1159,6 +1218,8 @@ def render_spectre_thd_netlist(
             text,
             flags=re.MULTILINE,
         )
+    if cfg.enable_internal_rout:
+        text = _strip_external_rout_cout(text)
     return _absolutize_spectre_includes(text, root)
 
 

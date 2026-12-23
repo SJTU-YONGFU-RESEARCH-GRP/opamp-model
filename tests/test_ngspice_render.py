@@ -32,7 +32,7 @@ def test_render_ac_netlist_one_pole_rc() -> None:
 
 
 def test_render_ac_netlist_fp2_fz_stages() -> None:
-    """Rendered AC netlist includes second-pole RC and zero B-source when configured."""
+    """Rendered AC netlist includes second-pole RC and zero R||C+CCVS stage when configured."""
     cfg = OpampConfig(a0_db=70.0, gbw_hz=2.0e6, fp2_hz=50.0e6, fz_hz=10.0e6)
     template = package_root() / "testbench" / "ngspice" / "ac_open_loop.cir"
     text = render_ngspice_ac_netlist(template, cfg)
@@ -40,13 +40,21 @@ def test_render_ac_netlist_fp2_fz_stages() -> None:
     wz = 2.0 * math.pi * cfg.fz_hz
     assert "Rfp2 n2 n3" in text
     assert "Cfp2 n3 0" in text
-    assert f"laplace(V(n3), {{{wz}" in text or f"laplace(V(n3), {{{wz:.12g}" in text
+    assert "Efz_buf n_fzin 0 n3 0 1" in text
+    assert "Rfz n_fzin n_fzsum" in text
+    assert "Cfz n_fzin n_fzsum" in text
+    assert "Hfz n4 0 Vfz_sense" in text
     for line in text.splitlines():
         if line.startswith("Rfp2 n2 n3"):
             rfp2 = float(line.split()[-1])
         if line.startswith("Cfp2 n3 0"):
             cfp2 = float(line.split()[-1])
+        if line.startswith("Rfz n_fzin n_fzsum"):
+            rfz = float(line.split()[-1])
+        if line.startswith("Cfz n_fzin n_fzsum"):
+            cfz = float(line.split()[-1])
     assert math.isclose(rfp2 * cfp2, 1.0 / wp2, rel_tol=1.0e-9)
+    assert math.isclose(rfz * cfz, 1.0 / wz, rel_tol=1.0e-9)
 
 
 def test_render_cm_netlist_acm_gain() -> None:

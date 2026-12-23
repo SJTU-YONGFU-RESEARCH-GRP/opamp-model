@@ -1,7 +1,7 @@
 # opamp-model — Python behavioral model
 
 - **Engine:** `python`
-- **Generated:** 2026-12-23 08:38:31 UTC
+- **Generated:** 2026-12-23 14:16:56 UTC
 - **Output directory:** `python/`
 
 ## Bench reports

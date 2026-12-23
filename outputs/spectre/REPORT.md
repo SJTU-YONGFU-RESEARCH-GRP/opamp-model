@@ -1,7 +1,7 @@
 # opamp-model — Cadence Spectre
 
 - **Engine:** `spectre`
-- **Generated:** 2026-12-23 08:41:02 UTC
+- **Generated:** 2026-12-23 14:19:34 UTC
 - **Output directory:** `spectre/`
 
 ## Bench reports
@@ -120,16 +120,16 @@ Peer spread across simulation modules is summarized in [COMPARE_REPORT.md](../CO
 Engine: spectre
 
 AC / open-loop
-  a0_db: 80.0001 dB  [reported] (spectre_psf)
-  gbw_hz: 1.00002e+07 Hz  [reported] (spectre_psf)
+  a0_db: 80 dB  [reported] (spectre_psf)
+  gbw_hz: 1e+07 Hz  [reported] (spectre_psf)
   phase_margin_deg: 90.0057 deg  [reported] (spectre_psf)
   gain_margin_db: — dB  [reported] (spectre_psf)
-  peak_db: 0.00957389 dB  [reported] (spectre_psf)
+  peak_db: 0.0095591 dB  [reported] (spectre_psf)
   peak_freq_hz: 1e+06 Hz  [reported] (spectre_psf)
 
 STB / loop gain
-  a0_db: 80.0001 dB  [reported] (spectre_psf)
-  gbw_hz: 1.00002e+07 Hz  [reported] (spectre_psf)
+  a0_db: 80 dB  [reported] (spectre_psf)
+  gbw_hz: 1e+07 Hz  [reported] (spectre_psf)
   phase_margin_deg: 90.0057 deg  [reported] (spectre_psf)
   gain_margin_db: — dB  [reported] (spectre_psf)
 
@@ -142,7 +142,7 @@ Impedance
   cout_f: 2e-12 F  [param] (OpampConfig)
 
 CMRR / PSRR
-  cmrr_db: 90.0001 dB  [reported] (cmrr_bench)
+  cmrr_db: 90 dB  [reported] (cmrr_bench)
   psrr_db: 79.9996 dB  [reported] (spectre_psrr)
   psrr_hf_db: 39.9996 dB  [reported] (spectre_psrr)
   acm_db: -10 dB  [reported] (spectre_psf)

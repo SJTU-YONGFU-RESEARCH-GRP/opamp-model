@@ -116,7 +116,17 @@ def _ngspice_fp2_fz_blocks(
 
     if cfg.fz_hz > 0.0:
         wz = 2.0 * np.pi * cfg.fz_hz
-        fz_block = f"Bfz n4 0 V=laplace(V({pole_out}), {{{_spectre_value(wz)}, 1}}, {{{_spectre_value(wz)}, 0}})"
+        rfz_ohm = _RPS_REF_OHM
+        cfz_f = 1.0 / (wz * rfz_ohm)
+        fz_block = "\n".join(
+            [
+                f"Efz_buf n_fzin 0 {pole_out} 0 1",
+                f"Rfz n_fzin n_fzsum {_spectre_value(rfz_ohm)}{r_suffix}",
+                f"Cfz n_fzin n_fzsum {_spectre_value(cfz_f)}",
+                "Vfz_sense n_fzsum 0 DC 0",
+                f"Hfz n4 0 Vfz_sense {_spectre_value(rfz_ohm)}",
+            ]
+        )
         out_node = "n4"
     else:
         fz_block = f"Efzbyp n4 0 {pole_out} 0 1"
@@ -159,8 +169,9 @@ def _ngspice_cmrr_pole_block(cfg: OpampConfig, in_node: str) -> tuple[str, str]:
             f"Ecm_hf n_cmhf 0 {in_node} 0 1",
             f"Rcm_hf n_cmhf n_cmlpf {_spectre_value(rhf_ohm)}",
             f"Ccm_hf n_cmlpf 0 {_spectre_value(chf_f)}",
-            f"Rcm_z n_cmlpf n_cmsum {_spectre_value(rcm_ohm)}",
-            f"Ccm_z n_cmlpf n_cmsum {_spectre_value(ccm_f)}",
+            "Ecm_zbuf n_cmz 0 n_cmlpf 0 1",
+            f"Rcm_z n_cmz n_cmsum {_spectre_value(rcm_ohm)}",
+            f"Ccm_z n_cmz n_cmsum {_spectre_value(ccm_f)}",
             "Vcm_sense n_cmsum 0 DC 0",
             f"Hcm_out n_cmout 0 Vcm_sense {_spectre_value(rcm_ohm)}",
         ]
@@ -820,19 +831,24 @@ def render_ngspice_tia_netlist(
     cfg: OpampConfig,
     tia: TiaConfig,
 ) -> str:
-    """Render ngspice TIA AC netlist with one-pole op-amp and feedback network."""
+    """Render ngspice TIA AC netlist with multi-pole op-amp (FP2/FP3/FZ) and feedback network."""
     text = template_path.read_text(encoding="utf-8")
     a0 = max(cfg.a0_linear, 1.0)
     wp = dominant_pole_rad_s(cfg)
     clp_f = _CLP_REF_F
     rlp_ohm = 1.0 / (wp * clp_f)
     cshunt_f = cfg.cin_f + tia.cs_f
+    fp2_block, fz_block, mid_node = _ngspice_fp2_fz_blocks(cfg)
+    fp3_block, out_node = _ngspice_fp3_block(cfg, mid_node)
     replacements = {
         "rf_ohm": _spectre_value(tia.rf_ohm),
         "cf_f": _spectre_value(tia.cf_f),
         "cs_f": _spectre_value(tia.cs_f),
         "a0_db": str(cfg.a0_db),
         "gbw_hz": _spectre_value(cfg.gbw_hz),
+        "fp2_hz": _spectre_value(cfg.fp2_hz),
+        "fp3_hz": _spectre_value(cfg.fp3_hz),
+        "fz_hz": _spectre_value(cfg.fz_hz),
         "rin_ohm": _spectre_value(cfg.rin_ohm),
         "cin_f": _spectre_value(cfg.cin_f),
         "cshunt_f": _spectre_value(cshunt_f),
@@ -858,6 +874,10 @@ def render_ngspice_tia_netlist(
         .replace("PLACEHOLDER_WP", _spectre_value(wp))
         .replace("PLACEHOLDER_RLP", _spectre_value(rlp_ohm))
         .replace("PLACEHOLDER_CLP", _spectre_value(clp_f))
+        .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
+        .replace("PLACEHOLDER_FZ_BLOCK", fz_block)
+        .replace("PLACEHOLDER_FP3_BLOCK", fp3_block)
+        .replace("PLACEHOLDER_OUT_NODE", out_node)
     )
 
 

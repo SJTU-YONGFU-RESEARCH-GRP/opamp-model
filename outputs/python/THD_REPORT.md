@@ -1,7 +1,7 @@
 # THD / large-signal sine bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 08:38:30 UTC
+- **Generated:** 2026-12-23 14:16:55 UTC
 - **Noise model:** enabled
 - **Sine:** 0.001 V peak @ 1000 Hz
 - **Nonlinearity:** nl_a2=100000, nl_a3=1e+07

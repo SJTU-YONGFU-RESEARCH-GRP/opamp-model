@@ -328,7 +328,8 @@ def test_ngspice_ac_and_cm_parameterize_sweep_and_fp3() -> None:
     assert ".ac dec 20 10 5000000" in ac_text
     assert "Rfp3 n4 n5" in ac_text
     assert ".ac dec 20 10 5000000" in cm_text
-    assert "Rcm_z n_cmlpf n_cmsum" in cm_text
+    assert "Ecm_zbuf n_cmz 0 n_cmlpf 0 1" in cm_text
+    assert "Rcm_z n_cmz n_cmsum" in cm_text
     assert ".ac dec 20 10 5000000" in stb_text
     assert ".param loop_beta=0.25" in stb_text
 

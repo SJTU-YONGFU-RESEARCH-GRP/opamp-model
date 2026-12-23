@@ -20,11 +20,20 @@ parameters fp3_hz=0
 parameters fz_hz=0
 parameters sr_pos=10Meg
 parameters sr_neg=10Meg
+parameters sr_tc_per_c=0
+parameters vos_v=0
+parameters vos_tc_v_per_c=0
+parameters isc_a=0
+parameters isc_tc_per_c=0
+parameters enable_internal_rout=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
 parameters voh_drop_v=0
 parameters vol_drop_v=0
 parameters vsw_high=1
 parameters vsw_low=-1
 parameters rout_ohm=100
+parameters cout_f=2p
 parameters tstop=2u
 parameters tstep=1n
 parameters pulse_period=8u
@@ -36,9 +45,13 @@ VIN (vin 0) vsource type=pulse val0=vcm val1=vcm+step_v period=pulse_period rise
 XOP (vin out_core out_core vdd vss) configurable_opamp \
     A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
     CMRR_DB=200 PSRR_DB=200 \
-    SR_V_PER_S=sr_pos SR_NEG_V_PER_S=sr_neg \
+    SR_V_PER_S=sr_pos SR_NEG_V_PER_S=sr_neg SR_TC_PER_C=sr_tc_per_c \
+    VOS_V=vos_v VOS_TC_V_PER_C=vos_tc_v_per_c \
+    ISC_A=isc_a ISC_TC_PER_C=isc_tc_per_c \
     VOH_DROP_V=voh_drop_v VOL_DROP_V=vol_drop_v \
-    ROUT_OHM=rout_ohm COUT_F=0 ENABLE_NOISE=0
+    ENABLE_INTERNAL_ROUT=enable_internal_rout \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
+    ROUT_OHM=rout_ohm COUT_F=cout_f ENABLE_NOISE=0
 
 Bclp (out 0) bsource v=min(max(v(out_core), vsw_low), vsw_high)
 ROUT (out 0) resistor r=rout_ohm

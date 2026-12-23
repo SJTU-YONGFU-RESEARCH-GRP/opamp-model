@@ -10,7 +10,7 @@
 | Rout | 1e+06 | Ω |
 | Cout | 5e-13 | F |
 
-Loaded transfer: ``V_out / V_diff = gm · (Rout || Cout)``.
+Loaded transfer: ``V_out / V_diff = -gm · (Rout || Cout)``.
 
 ## Metrics
 

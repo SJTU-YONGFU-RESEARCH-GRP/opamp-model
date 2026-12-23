@@ -1,7 +1,7 @@
 # PSRR bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 08:38:20 UTC
+- **Generated:** 2026-12-23 14:16:43 UTC
 - **PSRR pole:** 100 Hz
 
 ### Macromodel parameters

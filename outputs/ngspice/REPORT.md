@@ -1,7 +1,7 @@
 # opamp-model — ngspice netlist
 
 - **Engine:** `ngspice`
-- **Generated:** 2026-12-23 08:38:57 UTC
+- **Generated:** 2026-12-23 14:17:20 UTC
 - **Output directory:** `ngspice/`
 
 ## Bench reports
@@ -159,9 +159,9 @@ Noise
 Large-signal
   slew_pos_vps: 9.99832e+06 V/s  [reported] (ngspice_tran_wrdata)
   slew_neg_vps: -8.98462e+06 V/s  [reported] (ngspice_tran_wrdata)
-  thd_db: -45.1847 dB  [reported] (ngspice_tran_wrdata)
-  hd2_db: -45.1882 dB  [reported] (ngspice_tran_wrdata)
-  hd3_db: -87.1301 dB  [reported] (ngspice_tran_wrdata)
+  thd_db: -46.0221 dB  [reported] (ngspice_tran_wrdata)
+  hd2_db: -46.0382 dB  [reported] (ngspice_tran_wrdata)
+  hd3_db: -71.1309 dB  [reported] (ngspice_tran_wrdata)
 
 TIA
   zt_dc_ohm: 99990 ohm  [reported] (ngspice_wrdata)

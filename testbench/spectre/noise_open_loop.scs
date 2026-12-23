@@ -19,6 +19,15 @@ parameters rin_ohm=1T
 parameters cin_f=1p
 parameters rout_ohm=100
 parameters cout_f=2p
+parameters vos_v=0
+parameters vos_tc_v_per_c=0
+parameters isc_a=0
+parameters isc_tc_per_c=0
+parameters cmrr_tc_db_per_c=0
+parameters psrr_tc_db_per_c=0
+parameters enable_internal_rout=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
 parameters en_white_v_per_sqrt_hz=5e-9
 parameters en_flicker_1hz_v_per_sqrt_hz=50e-9
 parameters en_flicker_ef=1
@@ -49,6 +58,11 @@ RN (inp inn) resistor r=rn_white_ohm
 XOP (inp inn out vdd vss) configurable_opamp \
     A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz FP3_HZ=fp3_hz FZ_HZ=fz_hz \
     RIN_OHM=rin_ohm CIN_F=cin_f ROUT_OHM=rout_ohm COUT_F=cout_f \
+    VOS_V=vos_v VOS_TC_V_PER_C=vos_tc_v_per_c \
+    ISC_A=isc_a ISC_TC_PER_C=isc_tc_per_c \
+    CMRR_TC_DB_PER_C=cmrr_tc_db_per_c PSRR_TC_DB_PER_C=psrr_tc_db_per_c \
+    ENABLE_INTERNAL_ROUT=enable_internal_rout \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
     EN_WHITE_V_PER_SQRT_HZ=en_white_v_per_sqrt_hz \
     EN_FLICKER_1HZ_V_PER_SQRT_HZ=en_flicker_1hz_v_per_sqrt_hz \
     EN_FLICKER_EF=en_flicker_ef \

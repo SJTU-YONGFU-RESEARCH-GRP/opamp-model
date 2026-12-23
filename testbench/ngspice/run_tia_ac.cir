@@ -1,13 +1,16 @@
-* TIA closed-loop AC — ngspice one-pole macromodel + Rf||Cf feedback.
+* TIA closed-loop AC — ngspice multi-pole macromodel + Rf||Cf feedback.
 *
-* Transimpedance Zt = V(out) with IIN AC magnitude 1 A (output voltage in ohms).
-* Matches Python tia.py / configurable_tia.va (current-input inverting TIA).
+* Transimpedance Zt = V(out) with IIN AC magnitude 1 A injected from ground into iin
+* (output voltage in ohms; inverting polarity matching Python tia.py / configurable_tia.va).
 
 .param rf_ohm=100k
 .param cf_f=100f
 .param cs_f=0
 .param a0_db=80
 .param gbw_hz=10Meg
+.param fp2_hz=0
+.param fp3_hz=0
+.param fz_hz=0
 .param rin_ohm=1e12
 .param cin_f=1p
 .param cshunt_f=1p
@@ -25,7 +28,7 @@ VDD vdd 0 DC 1.8
 VSS vss 0 DC 0
 VCM inp 0 DC 0.9
 
-IIN iin 0 DC 0 AC 1
+IIN 0 iin DC 0 AC 1
 RINJ inn iin 1
 
 RINN inn 0 {rin_ohm}
@@ -35,9 +38,13 @@ RF out inn {rf_ohm}
 CF out inn {cf_f}
 
 Eaux n1 0 inp inn {a0_linear}
-Rlp n1 n2 {rlp_ohm}
-Clp n2 0 {clp_f}
-Eout out 0 n2 0 1
+Rlp n1 n2_rc {rlp_ohm}
+Clp n2_rc 0 {clp_f}
+Elpbuf n2 0 n2_rc 0 1
+PLACEHOLDER_FP2_BLOCK
+PLACEHOLDER_FZ_BLOCK
+PLACEHOLDER_FP3_BLOCK
+Eout out 0 PLACEHOLDER_OUT_NODE 0 1
 ROUT out 0 {rout_ohm}
 COUT out 0 {cout_f}
 
