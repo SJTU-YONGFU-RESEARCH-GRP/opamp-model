@@ -316,24 +316,39 @@ def render_ngspice_cm_netlist(
     )
 
 
+def _resolve_ac_work_subdir(
+    csv_name: str | None,
+    work_subdir: str | None,
+) -> str | None:
+    """Resolve an isolated AC cache subdirectory so custom sweeps do not overwrite ``ac_bode.raw``."""
+    if work_subdir is not None:
+        return work_subdir or None
+    if csv_name is not None and csv_name not in ("ac_bode.csv", "stb_bode.csv"):
+        return Path(csv_name).stem
+    return None
+
+
 def run_ngspice_ac(
     cfg: OpampConfig,
     output_dir: Path,
     *,
     template_name: str = "ac_open_loop.cir",
     csv_name: str | None = "ac_bode.csv",
+    work_subdir: str | None = None,
 ) -> NgspiceAcResult:
     """Run ngspice AC and export Bode data to CSV."""
     repo = package_root()
     template = repo / "testbench" / "ngspice" / template_name
-    ng_dir = output_dir / "ngspice"
+    sub = _resolve_ac_work_subdir(csv_name, work_subdir)
+    ng_dir = (output_dir / "ngspice" / sub) if sub else (output_dir / "ngspice")
     logs_dir = output_dir / "logs"
     ng_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
 
     netlist_path = ng_dir / template_name
     netlist_path.write_text(render_ngspice_ac_netlist(template, cfg), encoding="utf-8")
-    log_path = logs_dir / f"ngspice_{template_name.replace('.cir', '')}.log"
+    stem = template_name.replace(".cir", "")
+    log_path = logs_dir / (f"ngspice_{sub}_{stem}.log" if sub else f"ngspice_{stem}.log")
     wrdata_name = "ac_bode.raw" if "ac_open" in template_name else "stb_bode.raw"
     wrdata_path = ng_dir / wrdata_name
     csv_path = output_dir / csv_name if csv_name is not None else None
@@ -392,10 +407,11 @@ def simulate_ac_ngspice(
     noise: OpampNoiseConfig | None = None,
     *,
     csv_name: str | None = "ac_bode.csv",
+    work_subdir: str | None = None,
 ) -> AcSimulationResult:
     """Run open-loop AC in ngspice and return aligned metrics."""
     _ = noise
-    artifacts = run_ngspice_ac(cfg, output_dir, csv_name=csv_name)
+    artifacts = run_ngspice_ac(cfg, output_dir, csv_name=csv_name, work_subdir=work_subdir)
     bode = read_ngspice_ac_wrdata(artifacts.wrdata_path)
     return ngspice_ac_to_simulation_result(
         bode["frequency_hz"],

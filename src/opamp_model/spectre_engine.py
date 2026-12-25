@@ -459,17 +459,31 @@ class SpectreAcResult:
     csv_path: Path | None
 
 
+def _resolve_ac_work_subdir(
+    csv_name: str | None,
+    work_subdir: str | None,
+) -> str | None:
+    """Resolve an isolated AC cache subdirectory so custom sweeps do not overwrite ``ac_open_loop``."""
+    if work_subdir is not None:
+        return work_subdir or None
+    if csv_name is not None and csv_name not in ("ac_bode.csv", "stb_bode.csv"):
+        return Path(csv_name).stem
+    return None
+
+
 def run_spectre_ac(
     cfg: OpampConfig,
     output_dir: Path,
     *,
     template_name: str = "ac_open_loop.scs",
     csv_name: str | None = "ac_bode.csv",
+    work_subdir: str | None = None,
 ) -> SpectreAcResult:
     """Render and execute a Spectre AC netlist; export Bode CSV from PSF."""
     repo = package_root()
     template = repo / "testbench" / "spectre" / template_name
-    logs_dir = output_dir / "logs" / "netlists"
+    sub = _resolve_ac_work_subdir(csv_name, work_subdir)
+    logs_dir = (output_dir / "logs" / "netlists" / sub) if sub else (output_dir / "logs" / "netlists")
     logs_dir.mkdir(parents=True, exist_ok=True)
     netlist_path = logs_dir / template_name
     netlist_path.write_text(
@@ -477,7 +491,7 @@ def run_spectre_ac(
         encoding="utf-8",
     )
     stem = template_name.replace(".scs", "")
-    log_path = output_dir / "logs" / f"spectre_{stem}.log"
+    log_path = output_dir / "logs" / (f"spectre_{sub}_{stem}.log" if sub else f"spectre_{stem}.log")
     resolved_csv_name = (
         "stb_bode.csv" if (stem == "stb_loop" and csv_name == "ac_bode.csv") else csv_name
     )
@@ -533,10 +547,11 @@ def simulate_ac_spectre(
     noise: OpampNoiseConfig | None = None,
     *,
     csv_name: str | None = "ac_bode.csv",
+    work_subdir: str | None = None,
 ) -> AcSimulationResult:
     """Run open-loop AC in Spectre and return Bode data parsed from PSF."""
     _ = noise
-    artifacts = run_spectre_ac(cfg, output_dir, csv_name=csv_name)
+    artifacts = run_spectre_ac(cfg, output_dir, csv_name=csv_name, work_subdir=work_subdir)
     bode = read_spectre_ac_from_netlists(
         artifacts.netlist_path.parent,
         stem=artifacts.netlist_path.stem,

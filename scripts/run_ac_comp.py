@@ -67,9 +67,13 @@ def main() -> None:
         if args.simulator == "python":
             result = simulate_ac(cfg, noise)
         elif args.simulator == "ngspice":
-            result = simulate_ac_ngspice(cfg, out_dir, noise, csv_name="ac_comp_bode.csv")
+            result = simulate_ac_ngspice(
+                cfg, out_dir, noise, csv_name="ac_comp_bode.csv", work_subdir="ac_comp"
+            )
         elif args.simulator == "spectre":
-            result = simulate_ac_spectre(cfg, out_dir, noise, csv_name="ac_comp_bode.csv")
+            result = simulate_ac_spectre(
+                cfg, out_dir, noise, csv_name="ac_comp_bode.csv", work_subdir="ac_comp"
+            )
         else:
             raise ValueError(f"Unknown simulator: {args.simulator}")
     except (NgspiceNotFoundError, SpectreNotFoundError, SpectreLicenseError) as exc:

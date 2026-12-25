@@ -68,3 +68,35 @@ def test_metric_sources_per_engine() -> None:
     assert ngspice["ac"]["gbw_hz"]["source"] == "ngspice_wrdata"
     assert python["large_signal"]["slew_pos_vps"]["source"] == "python_macromodel"
     assert ngspice["large_signal"]["slew_pos_vps"]["source"] == "ngspice_tran_wrdata"
+
+
+def test_psrr_hf_out_of_range_marked_missing() -> None:
+    """R1 P2 #10: psrr_hf_db marks out-of-range 100*psrr_pole_hz as missing instead of clamping."""
+    from opamp_model.cm_ps import simulate_psrr
+    from opamp_model.config import BenchSweepConfig
+
+    # Sweep stops at 10 kHz, while 100 * psrr_pole_hz = 100 kHz is out of range
+    cfg_narrow = OpampConfig(
+        psrr_db=80.0,
+        psrr_pole_hz=1.0e3,
+        sweep=BenchSweepConfig(f_start_hz=1.0, f_stop_hz=10.0e3, points_per_decade=20),
+    )
+    psrr_narrow = simulate_psrr(cfg_narrow)
+    rep_narrow = build_metrics_report(
+        cfg_narrow, OpampNoiseConfig(), engine="python", psrr_result=psrr_narrow
+    )
+    assert rep_narrow["cmrr_psrr"]["psrr_hf_db"]["value"] is None
+    assert rep_narrow["cmrr_psrr"]["psrr_hf_db"]["status"] == "missing"
+
+    # Sweep covers 100 * psrr_pole_hz = 100 kHz -> reported accurately
+    cfg_wide = OpampConfig(
+        psrr_db=80.0,
+        psrr_pole_hz=1.0e3,
+        sweep=BenchSweepConfig(f_start_hz=1.0, f_stop_hz=1.0e6, points_per_decade=20),
+    )
+    psrr_wide = simulate_psrr(cfg_wide)
+    rep_wide = build_metrics_report(
+        cfg_wide, OpampNoiseConfig(), engine="python", psrr_result=psrr_wide
+    )
+    assert rep_wide["cmrr_psrr"]["psrr_hf_db"]["status"] == "reported"
+    assert rep_wide["cmrr_psrr"]["psrr_hf_db"]["value"] == pytest.approx(40.0, abs=0.05)

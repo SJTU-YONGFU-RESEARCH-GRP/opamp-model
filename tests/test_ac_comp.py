@@ -84,3 +84,41 @@ def test_ngspice_ac_custom_csv_name_preserves_ac_bode_csv(tmp_path: Path) -> Non
     simulate_ac_ngspice(cfg, tmp_path, csv_name="ac_comp_bode.csv")
     assert sentinel.read_text(encoding="utf-8") == "SENTINEL_AC_BODE\n"
     assert (tmp_path / "ac_comp_bode.csv").is_file()
+
+
+def test_ac_comp_uses_isolated_cache_dir_ngspice_and_spectre(tmp_path: Path) -> None:
+    """R1 P2 #11: ac_comp runs in an isolated cache subdir without clobbering ac_open_loop cache."""
+    import shutil
+    from opamp_model.ngspice_engine import simulate_ac_ngspice
+    from opamp_model.spectre_engine import (
+        read_spectre_ac_from_netlists,
+        simulate_ac_spectre,
+        spectre_is_runnable,
+    )
+
+    cfg_base = OpampConfig(a0_db=80.0, gbw_hz=10.0e6, fp2_hz=0.0)
+    cfg_comp = OpampConfig(a0_db=80.0, gbw_hz=10.0e6, fp2_hz=200.0e6)
+
+    if shutil.which("ngspice") is not None or shutil.which("ngspice-shared") is not None:
+        ng_dir = tmp_path / "ng"
+        base_res = simulate_ac_ngspice(cfg_base, ng_dir)
+        base_raw_before = (ng_dir / "ngspice" / "ac_bode.raw").read_bytes()
+        comp_res = simulate_ac_ngspice(
+            cfg_comp, ng_dir, csv_name="ac_comp_bode.csv", work_subdir="ac_comp"
+        )
+        assert (ng_dir / "ngspice" / "ac_bode.raw").read_bytes() == base_raw_before
+        assert (ng_dir / "ngspice" / "ac_comp" / "ac_bode.raw").is_file()
+        assert abs(float(base_res["gain_db"][-1]) - float(comp_res["gain_db"][-1])) > 0.5
+
+    if spectre_is_runnable():
+        sp_dir = tmp_path / "sp"
+        base_sp = simulate_ac_spectre(cfg_base, sp_dir)
+        comp_sp = simulate_ac_spectre(
+            cfg_comp, sp_dir, csv_name="ac_comp_bode.csv", work_subdir="ac_comp"
+        )
+        cached = read_spectre_ac_from_netlists(
+            sp_dir / "logs" / "netlists", stem="ac_open_loop", signal="out"
+        )
+        assert np.allclose(cached["gain_db"], base_sp["gain_db"], atol=1e-9)
+        assert abs(float(cached["gain_db"][-1]) - float(comp_sp["gain_db"][-1])) > 0.5
+        assert (sp_dir / "logs" / "netlists" / "ac_comp" / "ac_open_loop.scs").is_file()

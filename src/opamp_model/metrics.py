@@ -201,21 +201,26 @@ def _interp_psrr_at_freq(
     psrr_db: np.ndarray,
     target_hz: float,
 ) -> float | None:
-    """Interpolate PSRR (dB) at ``target_hz`` in log-frequency space."""
-    if len(frequency_hz) == 0 or len(psrr_db) == 0:
+    """Interpolate PSRR (dB) at ``target_hz`` in log-frequency space; return None if out of range."""
+    if (
+        len(frequency_hz) == 0
+        or len(psrr_db) == 0
+        or not np.isfinite(target_hz)
+        or target_hz <= 0.0
+    ):
         return None
-    if len(frequency_hz) == 1:
-        return float(psrr_db[0])
     f = np.asarray(frequency_hz, dtype=np.float64)
     y = np.asarray(psrr_db, dtype=np.float64)
-    target = float(np.clip(target_hz, f[0], f[-1]))
-    return float(
-        np.interp(
-            np.log10(max(target, 1.0e-30)),
-            np.log10(np.maximum(f, 1.0e-30)),
-            y,
-        )
-    )
+    if not (np.all(np.isfinite(f)) and np.all(np.isfinite(y)) and np.all(f > 0.0)):
+        return None
+    order = np.argsort(f)
+    f = f[order]
+    y = y[order]
+    if target_hz < float(f[0]) or target_hz > float(f[-1]):
+        return None
+    if len(f) == 1:
+        return float(y[0])
+    return float(np.interp(np.log10(target_hz), np.log10(f), y))
 
 
 def build_cmrr_psrr_entries(
@@ -253,8 +258,12 @@ def build_cmrr_psrr_entries(
         "psrr_hf_db": _metric(
             psrr_hf,
             unit="dB",
-            status="reported" if psrr_hf is not None else "planned",
-            source=_psrr_metric_source(engine) if psrr_hf is not None else "run_psrr.py",
+            status=(
+                "reported"
+                if psrr_hf is not None
+                else ("missing" if psrr_result is not None else "planned")
+            ),
+            source=_psrr_metric_source(engine) if psrr_result is not None else "run_psrr.py",
         ),
         "acm_db": _metric(
             acm_dc,
