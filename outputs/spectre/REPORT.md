@@ -1,7 +1,7 @@
 # opamp-model — Cadence Spectre
 
 - **Engine:** `spectre`
-- **Generated:** 2026-12-25 11:52:39 UTC
+- **Generated:** 2026-12-25 14:34:26 UTC
 - **Output directory:** `spectre/`
 
 ## Bench reports
@@ -210,9 +210,9 @@ Gm
 
 RefBuf
   zout_dc_ohm: 0.0049995 ohm  [reported] (spectre_psf)
-  zout_peak_ohm: 6.32542 ohm  [reported] (spectre_psf)
-  zout_peak_freq_hz: 501187 Hz  [reported] (spectre_psf)
-  peaking_db: 16.1924 dB  [reported] (spectre_psf)
+  zout_peak_ohm: 7.24574 ohm  [reported] (spectre_psf)
+  zout_peak_freq_hz: 561048 Hz  [reported] (spectre_psf)
+  peaking_db: 17.3723 dB  [reported] (spectre_psf)
   droop_peak_v: 0.0011435 V  [reported] (spectre_tran_psf)
   settling_time_s: 2.8139e-06 s  [reported] (spectre_tran_psf)
   lsb_error_band_v: 1.90735e-05 V  [param] (RefBufConfig)

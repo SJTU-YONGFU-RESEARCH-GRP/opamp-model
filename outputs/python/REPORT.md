@@ -1,7 +1,7 @@
 # opamp-model — Python behavioral model
 
 - **Engine:** `python`
-- **Generated:** 2026-12-25 11:47:46 UTC
+- **Generated:** 2026-12-25 14:29:21 UTC
 - **Output directory:** `python/`
 
 ## Bench reports
@@ -210,9 +210,9 @@ Gm
 
 RefBuf
   zout_dc_ohm: 0.0049995 ohm  [reported] (python_macromodel)
-  zout_peak_ohm: 6.32542 ohm  [reported] (python_macromodel)
-  zout_peak_freq_hz: 501187 Hz  [reported] (python_macromodel)
-  peaking_db: 16.1924 dB  [reported] (python_macromodel)
+  zout_peak_ohm: 7.24575 ohm  [reported] (python_macromodel)
+  zout_peak_freq_hz: 561376 Hz  [reported] (python_macromodel)
+  peaking_db: 17.3723 dB  [reported] (python_macromodel)
   droop_peak_v: 0.0011396 V  [reported] (python_macromodel)
   settling_time_s: 2.81453e-06 s  [reported] (python_macromodel)
   lsb_error_band_v: 1.90735e-05 V  [param] (RefBufConfig)

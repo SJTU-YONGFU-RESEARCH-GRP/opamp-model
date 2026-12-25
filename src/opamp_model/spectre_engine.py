@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +46,8 @@ from opamp_model.refbuf import (
     RefBufSimulationResult,
     RefBufZoutResult,
     kickback_from_tran,
+    merge_refbuf_zout_sweeps,
+    refbuf_peak_refinement_window,
     zout_from_ac_bode,
 )
 from opamp_model.spectre_psf import (
@@ -1476,7 +1478,7 @@ def simulate_refbuf_zout_spectre(
     *,
     template_name: str = "refbuf_zout.scs",
 ) -> RefBufZoutResult:
-    """Run Reference Buffer Zout(f) AC bench in Cadence Spectre."""
+    """Run Reference Buffer Zout(f) AC bench in Cadence Spectre with local peak refinement."""
     repo = package_root()
     template = repo / "testbench" / "spectre" / template_name
     logs_dir = output_dir / "logs" / "netlists"
@@ -1492,7 +1494,46 @@ def simulate_refbuf_zout_spectre(
     log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
     _raise_if_spectre_failed(completed, log_path=log_path, message="Spectre refbuf Zout failed")
     bode = read_spectre_ac_from_netlists(logs_dir, stem=stem, signal="vout")
-    return zout_from_ac_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+    freq = bode["frequency_hz"]
+    gain_db = bode["gain_db"]
+    phase_deg = bode["phase_deg"]
+
+    window = refbuf_peak_refinement_window(freq, np.power(10.0, gain_db / 20.0))
+    if window is not None:
+        f_lo, f_hi, dec_fine = window
+        fine_cfg = replace(
+            cfg,
+            sweep=BenchSweepConfig(
+                f_start_hz=f_lo,
+                f_stop_hz=f_hi,
+                points_per_decade=dec_fine,
+            ),
+        )
+        fine_stem = f"{stem}_fine"
+        fine_netlist = logs_dir / f"{fine_stem}.scs"
+        fine_netlist.write_text(
+            render_spectre_refbuf_zout_netlist(template, fine_cfg, repo_root=repo),
+            encoding="utf-8",
+        )
+        fine_log = output_dir / "logs" / "spectre_refbuf_zout_fine.log"
+        fine_completed = run_spectre_netlist(fine_netlist, cwd=logs_dir)
+        fine_log.write_text(fine_completed.stdout + fine_completed.stderr, encoding="utf-8")
+        _raise_if_spectre_failed(
+            fine_completed,
+            log_path=fine_log,
+            message="Spectre refbuf Zout fine pass failed",
+        )
+        fine_bode = read_spectre_ac_from_netlists(logs_dir, stem=fine_stem, signal="vout")
+        freq, gain_db, phase_deg = merge_refbuf_zout_sweeps(
+            freq,
+            gain_db,
+            phase_deg,
+            fine_bode["frequency_hz"],
+            fine_bode["gain_db"],
+            fine_bode["phase_deg"],
+        )
+
+    return zout_from_ac_bode(cfg, freq, gain_db, phase_deg)
 
 
 def simulate_refbuf_kickback_spectre(

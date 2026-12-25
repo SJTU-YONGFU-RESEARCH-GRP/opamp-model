@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-25 11:48:32 UTC
+- **Generated:** 2026-12-25 14:30:11 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters
@@ -42,9 +42,9 @@ Input-referred noise RMS on the step window: **0.0001127 V**. Dashed curves show
 | --- | --- | --- | --- |
 | `slew_pos_vps` | 9.99832e+06 | V/s | reported |
 | `slew_neg_vps` | -8.98462e+06 | V/s | reported |
-| `thd_db` | -46.0221 | dB | reported |
-| `hd2_db` | -46.0382 | dB | reported |
-| `hd3_db` | -71.1309 | dB | reported |
+| `thd_db` | — | dB | ideal |
+| `hd2_db` | — | dB | ideal |
+| `hd3_db` | — | dB | ideal |
 
 
 ## Artifacts

@@ -1,7 +1,7 @@
 # TIA AC bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-25 11:48:12 UTC
+- **Generated:** 2026-12-25 14:29:52 UTC
 - **Transfer:** Vout / Iin (Ω)
 
 ### Macromodel parameters

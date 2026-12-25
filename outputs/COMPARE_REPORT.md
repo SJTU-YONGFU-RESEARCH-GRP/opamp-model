@@ -21,8 +21,8 @@ Peer spread across simulation modules (`python`, `ngspice`, `spectre`). Relative
 | Gm gain (DC) | 60 | 60 | 60 | — | 4.286e-11 dB | — | — |
 | Gm BW (−3 dB) | 317.566 k | 317.566 k | 317.566 k | — | 1.065e-07% | 2% | ok |
 | RefBuf Zout (DC) | 0.0049995 | 0.0049995 | 0.0049995 | — | 1.824e-07% | 2% | ok |
-| RefBuf Zout (peak) | 6.32542 | 6.32542 | 6.32542 | — | 2.713e-07% | 2% | ok |
-| RefBuf Zout peak f | 501.187 k | 501.187 k | 501.187 k | — | 7.437e-08% | 2% | ok |
+| RefBuf Zout (peak) | 7.24575 | 7.24571 | 7.24574 | — | 0.0005077% | 2% | ok |
+| RefBuf Zout peak f | 561.376 k | 560.856 k | 561.048 k | — | 0.0927% | 2% | ok |
 | RefBuf kickback droop | 0.0011396 | 0.00113964 | 0.0011435 | — | 0.3415% | 2% | ok |
 | RefBuf settle (16b) | 2.81453e-06 | 2.81458e-06 | 2.8139e-06 | — | 0.02414% | 2% | ok |
 | InAmp Gain (DC) | 19.9991 | 19.9991 | 19.9991 | — | 4.554e-08 dB | 0.1 dB | ok |

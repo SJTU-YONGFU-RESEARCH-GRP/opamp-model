@@ -271,19 +271,19 @@
       "source": "spectre_psf"
     },
     "zout_peak_ohm": {
-      "value": 6.325419326539104,
+      "value": 7.245743831112263,
       "unit": "ohm",
       "status": "reported",
       "source": "spectre_psf"
     },
     "zout_peak_freq_hz": {
-      "value": 501187.2336272742,
+      "value": 561047.9760317652,
       "unit": "Hz",
       "status": "reported",
       "source": "spectre_psf"
     },
     "peaking_db": {
-      "value": 16.192441460546622,
+      "value": 17.372314552006333,
       "unit": "dB",
       "status": "reported",
       "source": "spectre_psf"

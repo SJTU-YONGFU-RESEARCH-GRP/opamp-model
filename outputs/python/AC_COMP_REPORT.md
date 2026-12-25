@@ -1,7 +1,7 @@
 # AC compensation / gain peaking
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-25 11:47:22 UTC
+- **Generated:** 2026-12-25 14:28:56 UTC
 - **Metric:** `peak_db` — max excess gain over ideal single-pole rolloff in [0.1×GBW, 1e+01×GBW]
 
 ### Macromodel parameters

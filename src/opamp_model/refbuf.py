@@ -21,6 +21,10 @@ from opamp_model.plot_style import (
     apply_style,
 )
 
+_ZOUT_REFINE_POINTS = 200
+_ZOUT_REFINE_MIN_RATIO = 1.01
+_ZOUT_MERGE_RTOL = 1.0e-6
+
 
 class RefBufZoutMetrics(TypedDict):
     """Scalar closed-loop output impedance metrics for the reference buffer."""
@@ -175,13 +179,100 @@ def zout_from_ac_bode(
     )
 
 
+def refbuf_peak_refinement_window(
+    frequency_hz: NDArray[np.float64],
+    zout_ohm: NDArray[np.float64],
+    *,
+    fine_points: int = _ZOUT_REFINE_POINTS,
+) -> tuple[float, float, int] | None:
+    """Return ``(f_lo, f_hi, points_per_decade)`` bracketing an interior Zout peak.
+
+    Returns ``None`` when the sweep has no interior resonant peak or is already
+    densely sampled across the peak bracket.
+    """
+    f = np.asarray(frequency_hz, dtype=np.float64)
+    z = np.asarray(zout_ohm, dtype=np.float64)
+    if len(f) < 3 or len(f) != len(z):
+        return None
+    finite = np.isfinite(f) & np.isfinite(z) & (f > 0.0)
+    if int(np.count_nonzero(finite)) < 3:
+        return None
+    f = f[finite]
+    z = z[finite]
+    order = np.argsort(f)
+    f = f[order]
+    z = z[order]
+
+    idx_peak = int(np.argmax(z))
+    if idx_peak <= 0 or idx_peak >= len(f) - 1:
+        return None
+    if z[idx_peak] <= min(z[idx_peak - 1], z[idx_peak + 1]):
+        return None
+
+    f_lo = float(f[idx_peak - 1])
+    f_hi = float(f[idx_peak + 1])
+    if f_lo <= 0.0 or f_hi <= f_lo or (f_hi / f_lo) <= _ZOUT_REFINE_MIN_RATIO:
+        return None
+
+    decades = math.log10(f_hi / f_lo)
+    dec_fine = max(200, int(math.ceil(fine_points / max(decades, 1.0e-6))))
+    return f_lo, f_hi, dec_fine
+
+
+def merge_refbuf_zout_sweeps(
+    f_coarse: NDArray[np.float64],
+    z_db_coarse: NDArray[np.float64],
+    phase_coarse: NDArray[np.float64],
+    f_fine: NDArray[np.float64],
+    z_db_fine: NDArray[np.float64],
+    phase_fine: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Merge coarse and locally refined AC sweeps into a sorted unique frequency grid."""
+    f_all = np.concatenate(
+        [np.asarray(f_coarse, dtype=np.float64), np.asarray(f_fine, dtype=np.float64)]
+    )
+    db_all = np.concatenate(
+        [np.asarray(z_db_coarse, dtype=np.float64), np.asarray(z_db_fine, dtype=np.float64)]
+    )
+    ph_all = np.concatenate(
+        [np.asarray(phase_coarse, dtype=np.float64), np.asarray(phase_fine, dtype=np.float64)]
+    )
+    order = np.argsort(f_all, kind="mergesort")
+    f_sorted = f_all[order]
+    db_sorted = db_all[order]
+    ph_sorted = ph_all[order]
+    if len(f_sorted) == 0:
+        return f_sorted, db_sorted, ph_sorted
+
+    keep = [0]
+    last_f = float(f_sorted[0])
+    for idx in range(1, len(f_sorted)):
+        cur_f = float(f_sorted[idx])
+        if abs(cur_f - last_f) > _ZOUT_MERGE_RTOL * max(abs(cur_f), abs(last_f), 1.0e-30):
+            keep.append(idx)
+            last_f = cur_f
+    keep_idx = np.asarray(keep, dtype=np.intp)
+    return f_sorted[keep_idx], db_sorted[keep_idx], ph_sorted[keep_idx]
+
+
 def simulate_refbuf_zout(cfg: RefBufConfig) -> RefBufZoutResult:
     """Run analytical closed-loop output impedance AC sweep (Python macromodel)."""
-    f = log_frequency_sweep(
+    f_coarse = log_frequency_sweep(
         cfg.sweep.f_start_hz,
         cfg.sweep.f_stop_hz,
         cfg.sweep.points_per_decade,
     )
+    z_coarse = np.abs(refbuf_closed_loop_zout(cfg, f_coarse)).astype(np.float64)
+    window = refbuf_peak_refinement_window(f_coarse, z_coarse)
+    if window is not None:
+        f_lo, f_hi, dec_fine = window
+        f_fine = log_frequency_sweep(f_lo, f_hi, dec_fine)
+        zeros_c = np.zeros_like(f_coarse)
+        zeros_f = np.zeros_like(f_fine)
+        f, _, _ = merge_refbuf_zout_sweeps(f_coarse, zeros_c, zeros_c, f_fine, zeros_f, zeros_f)
+    else:
+        f = f_coarse
+
     z_cl = refbuf_closed_loop_zout(cfg, f)
     z_ohm = np.abs(z_cl).astype(np.float64)
     z_db = (20.0 * np.log10(np.maximum(z_ohm, 1.0e-30))).astype(np.float64)
@@ -237,6 +328,65 @@ def kickback_current_waveform(
     return out
 
 
+def refbuf_dc_equilibrium(cfg: RefBufConfig, *, i_load_a: float = 0.0) -> float | None:
+    """Solve exact DC output equilibrium ``Vout`` under DC sink load ``i_load_a``.
+
+    Accounts for open-loop DC gain ``A0``, series ``ROUT_OL_OHM``, smooth ``tanh``
+    output current limit ``ISC_A``, and optional dominant-pole slew saturation
+    ``SR_V_PER_S`` (matching Verilog-A and ngspice). Returns ``None`` when the
+    requested load exceeds ``ISC_A`` (no finite DC equilibrium).
+    """
+    a0 = max(cfg.a0_linear, 1.0)
+    r_ol = max(cfg.rout_ol_ohm, 1.0e-6)
+    dt_c = (cfg.temp_c - cfg.tnom_c) if cfg.enable_temp_drift else 0.0
+    v_in_dc = cfg.vref_v + cfg.vos_v + cfg.vos_tc_v_per_c * dt_c
+
+    if cfg.isc_a > 0.0:
+        if abs(i_load_a) >= cfg.isc_a:
+            return None
+        dv_out = r_ol * cfg.isc_a * math.atanh(i_load_a / cfg.isc_a)
+    else:
+        dv_out = r_ol * i_load_a
+
+    if cfg.slew_vps <= 0.0:
+        return (a0 * v_in_dc - dv_out) / (1.0 + a0)
+
+    gm = 2.0 * math.pi * cfg.gbw_hz
+    wp = gm / a0
+    vsat = max(cfg.slew_vps / gm, 1.0e-6)
+    v_int_max = cfg.slew_vps / wp
+
+    def _residual(vo: float) -> tuple[float, float]:
+        x = (v_in_dc - vo) / vsat
+        th = math.tanh(x)
+        sech2 = 1.0 - th * th
+        f_val = v_int_max * th - vo - dv_out
+        df_dvo = -(v_int_max / vsat) * sech2 - 1.0
+        return f_val, df_dvo
+
+    # F(vo) is strictly decreasing everywhere; bracket around exact range of V_int.
+    lo = -v_int_max - dv_out - 1.0
+    hi = v_int_max - dv_out + 1.0
+    vo = min(max((a0 * v_in_dc - dv_out) / (1.0 + a0), lo), hi)
+
+    for _ in range(64):
+        f_val, df_dvo = _residual(vo)
+        if abs(f_val) <= 1.0e-14 * max(1.0, abs(v_in_dc), abs(dv_out)):
+            return vo
+        if f_val > 0.0:
+            lo = vo
+        else:
+            hi = vo
+        step = -f_val / df_dvo
+        cand = vo + step
+        if not (lo < cand < hi):
+            cand = 0.5 * (lo + hi)
+        if abs(cand - vo) <= 1.0e-15 * max(1.0, abs(vo)):
+            return cand
+        vo = cand
+    return vo
+
+
 def extract_refbuf_kickback_metrics(
     cfg: RefBufConfig,
     time_s: NDArray[np.float64],
@@ -260,8 +410,12 @@ def extract_refbuf_kickback_metrics(
     pre_mask = t <= cfg.t_delay_s
     v_pre = float(v[pre_mask][-1]) if np.any(pre_mask) else float(v[0])
     if cfg.kick_mode == "step":
-        z_dc = cfg.rout_ol_ohm / (1.0 + max(cfg.a0_linear, 1.0))
-        v_target = v_pre - cfg.kick_step_a * z_dc
+        v_eq_0 = refbuf_dc_equilibrium(cfg, i_load_a=0.0)
+        v_eq_step = refbuf_dc_equilibrium(cfg, i_load_a=cfg.kick_step_a)
+        if v_eq_0 is not None and v_eq_step is not None:
+            v_target = v_pre + (v_eq_step - v_eq_0)
+        else:
+            v_target = float("nan")
     else:
         v_target = v_pre
 
@@ -271,9 +425,20 @@ def extract_refbuf_kickback_metrics(
 
     t_post = t[post_idx]
     v_post = v[post_idx]
-    err_post = v_post - v_target
-
     droop_peak = float(max(0.0, float(np.max(v_pre - v_post))))
+
+    if not math.isfinite(v_target):
+        return RefBufKickbackMetrics(
+            vout_pre_v=v_pre,
+            vout_target_v=float("nan"),
+            droop_peak_v=droop_peak,
+            overshoot_peak_v=float("nan"),
+            settling_time_s=float("nan"),
+            lsb_error_band_v=band,
+            settled=False,
+        )
+
+    err_post = v_post - v_target
     overshoot_peak = float(max(0.0, float(np.max(err_post))))
 
     outside = np.flatnonzero(np.abs(err_post) > band)
@@ -522,7 +687,8 @@ def _solve_refbuf_nonlinear_rk4(
     gm = 2.0 * math.pi * cfg.gbw_hz
     dt_c = (cfg.temp_c - cfg.tnom_c) if cfg.enable_temp_drift else 0.0
     v_in_dc = cfg.vref_v + cfg.vos_v + cfg.vos_tc_v_per_c * dt_c
-    v_eq = v_in_dc * a0 / (1.0 + a0)
+    v_eq_solved = refbuf_dc_equilibrium(cfg, i_load_a=0.0)
+    v_eq = v_eq_solved if v_eq_solved is not None else v_in_dc * a0 / (1.0 + a0)
     r_ol = max(cfg.rout_ol_ohm, 1.0e-6)
     esr = max(cfg.esr_ohm, 0.0)
     cload = max(cfg.cload_f, 0.0)

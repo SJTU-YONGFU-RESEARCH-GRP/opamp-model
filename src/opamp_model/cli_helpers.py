@@ -74,7 +74,14 @@ def add_opamp_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_noise_args(parser: argparse.ArgumentParser) -> None:
+def add_noise_args(
+    parser: argparse.ArgumentParser,
+    *,
+    default_en_white_nv: float = 5.0,
+    default_en_flicker_1hz_nv: float | None = None,
+    default_in_white_pa: float = 0.0,
+    default_in_flicker_1hz_pa: float = 0.0,
+) -> None:
     """Register noise and nonlinearity arguments."""
     parser.add_argument(
         "--ideal",
@@ -84,14 +91,14 @@ def add_noise_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--en-white-nv-per-sqrt-hz",
         type=float,
-        default=5.0,
+        default=default_en_white_nv,
         dest="en_white_nv",
         help="Input-referred white noise (nV/sqrt(Hz)).",
     )
     parser.add_argument(
         "--en-flicker-1hz-nv-per-sqrt-hz",
         type=float,
-        default=None,
+        default=default_en_flicker_1hz_nv,
         dest="en_flicker_1hz_nv",
         help="Input-referred flicker density at 1 Hz (nV/sqrt(Hz)).",
     )
@@ -111,14 +118,14 @@ def add_noise_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--in-white-pa-per-sqrt-hz",
         type=float,
-        default=0.0,
+        default=default_in_white_pa,
         dest="in_white_pa",
         help="Input-referred white current noise (pA/sqrt(Hz)).",
     )
     parser.add_argument(
         "--in-flicker-1hz-pa-per-sqrt-hz",
         type=float,
-        default=0.0,
+        default=default_in_flicker_1hz_pa,
         dest="in_flicker_1hz_pa",
         help="Input-referred flicker current density at 1 Hz (pA/sqrt(Hz)).",
     )
@@ -395,6 +402,26 @@ def add_inamp_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--rsource-ohm", type=float, default=0.0, help="Source R per pin (ohm).")
     parser.add_argument("--rcm-mismatch-pct", type=float, default=0.0, help="CM R mismatch (%%).")
     parser.add_argument("--ccm-mismatch-pct", type=float, default=0.0, help="CM C mismatch (%%).")
+    parser.add_argument(
+        "--en-out-white-nv-per-sqrt-hz",
+        type=float,
+        default=70.0,
+        dest="en_out_white_nv",
+        help="Stage-2 output-referred white noise (nV/sqrt(Hz)).",
+    )
+    parser.add_argument(
+        "--en-out-flicker-1hz-nv-per-sqrt-hz",
+        type=float,
+        default=200.0,
+        dest="en_out_flicker_1hz_nv",
+        help="Stage-2 output-referred flicker density at 1 Hz (nV/sqrt(Hz)).",
+    )
+    parser.add_argument(
+        "--en-out-flicker-ef",
+        type=float,
+        default=1.0,
+        help="Stage-2 output flicker exponent EF.",
+    )
     parser.add_argument("--g-switch-init", type=float, default=10.0, help="Initial PGA gain.")
     parser.add_argument("--g-switch-final", type=float, default=100.0, help="Final PGA gain.")
 
@@ -402,6 +429,52 @@ def add_inamp_args(parser: argparse.ArgumentParser) -> None:
 def build_inamp_config(args: argparse.Namespace) -> InAmpConfig:
     """Build ``InAmpConfig`` from parsed CLI arguments."""
     ideal = bool(getattr(args, "ideal", False))
+    en_in_white_nv = getattr(args, "en_white_nv", None)
+    en_in_white = (
+        0.0
+        if ideal
+        else (9.0e-9 if en_in_white_nv is None else float(en_in_white_nv) * 1.0e-9)
+    )
+    en_in_flicker_ef = float(getattr(args, "en_flicker_ef", 1.0))
+    en_in_flicker_1hz_nv = getattr(args, "en_flicker_1hz_nv", None)
+    en_flicker_corner_hz = getattr(args, "en_flicker_corner_hz", None)
+    if ideal:
+        en_in_flicker_1hz = 0.0
+    elif en_in_flicker_1hz_nv is not None:
+        en_in_flicker_1hz = float(en_in_flicker_1hz_nv) * 1.0e-9
+    elif en_flicker_corner_hz is not None:
+        en_in_flicker_1hz = en_in_white * float(en_flicker_corner_hz) ** (
+            0.5 * en_in_flicker_ef
+        )
+    else:
+        en_in_flicker_1hz = 30.0e-9
+
+    en_out_white = (
+        0.0 if ideal else float(getattr(args, "en_out_white_nv", 70.0)) * 1.0e-9
+    )
+    en_out_flicker_1hz = (
+        0.0 if ideal else float(getattr(args, "en_out_flicker_1hz_nv", 200.0)) * 1.0e-9
+    )
+    en_out_flicker_ef = float(getattr(args, "en_out_flicker_ef", 1.0))
+
+    in_white_pa = getattr(args, "in_white_pa", None)
+    in_white = (
+        0.0
+        if ideal
+        else (0.1e-12 if in_white_pa is None else float(in_white_pa) * 1.0e-12)
+    )
+    in_flicker_1hz_pa = getattr(args, "in_flicker_1hz_pa", None)
+    in_flicker_1hz = (
+        0.0
+        if ideal
+        else (
+            0.5e-12
+            if in_flicker_1hz_pa is None
+            else float(in_flicker_1hz_pa) * 1.0e-12
+        )
+    )
+    in_flicker_ef = float(getattr(args, "in_flicker_ef", 1.0))
+
     return InAmpConfig(
         rf_ohm=args.rf_ohm,
         rg_ohm=args.rg_ohm,
@@ -419,12 +492,15 @@ def build_inamp_config(args: argparse.Namespace) -> InAmpConfig:
         rsource_ohm=args.rsource_ohm,
         rcm_mismatch_pct=0.0 if ideal else args.rcm_mismatch_pct,
         ccm_mismatch_pct=0.0 if ideal else args.ccm_mismatch_pct,
-        en_in_white_v_per_sqrt_hz=0.0 if ideal else 9.0e-9,
-        en_in_flicker_1hz_v_per_sqrt_hz=0.0 if ideal else 30.0e-9,
-        en_out_white_v_per_sqrt_hz=0.0 if ideal else 70.0e-9,
-        en_out_flicker_1hz_v_per_sqrt_hz=0.0 if ideal else 200.0e-9,
-        in_white_a_per_sqrt_hz=0.0 if ideal else 0.1e-12,
-        in_flicker_1hz_a_per_sqrt_hz=0.0 if ideal else 0.5e-12,
+        en_in_white_v_per_sqrt_hz=en_in_white,
+        en_in_flicker_1hz_v_per_sqrt_hz=en_in_flicker_1hz,
+        en_in_flicker_ef=en_in_flicker_ef,
+        en_out_white_v_per_sqrt_hz=en_out_white,
+        en_out_flicker_1hz_v_per_sqrt_hz=en_out_flicker_1hz,
+        en_out_flicker_ef=en_out_flicker_ef,
+        in_white_a_per_sqrt_hz=in_white,
+        in_flicker_1hz_a_per_sqrt_hz=in_flicker_1hz,
+        in_flicker_ef=in_flicker_ef,
         g_switch_init=args.g_switch_init,
         g_switch_final=args.g_switch_final,
     )

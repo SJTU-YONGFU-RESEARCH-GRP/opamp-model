@@ -1,7 +1,7 @@
 # PSRR bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-25 11:50:04 UTC
+- **Generated:** 2026-12-25 14:31:39 UTC
 - **PSRR pole:** 100 Hz
 
 ### Macromodel parameters

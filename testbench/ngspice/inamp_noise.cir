@@ -12,6 +12,8 @@
 .param c_dom=1n
 .param gm1=PLACEHOLDER_GM1
 .param r_p1=PLACEHOLDER_R_P1
+.param cmrr_g1_inv=PLACEHOLDER_CMRR_G1_INV
+.param cmrr_max_inv=PLACEHOLDER_CMRR_MAX_INV
 .param rn_in_white=PLACEHOLDER_RN_IN
 .param rn_out_white=PLACEHOLDER_RN_OUT
 .param g_in_curr=PLACEHOLDER_G_IN_CURR
@@ -37,8 +39,14 @@ RN_INP n_in_n 0 1
 G_IN_P inp 0 n_in_p 0 {g_in_curr}
 G_IN_N inn 0 n_in_n 0 {g_in_curr}
 
+* Common-mode average and lead-lag CMRR filter (noiseless)
+E_cm1 n_cm_mid 0 inp 0 0.5
+E_cm2 n_cm_in n_cm_mid inn 0 0.5
+PLACEHOLDER_CMRR_FILTER_BLOCK_NOISELESS
+
 * Stage 1
-E_vn_in inp_eff inp n_noi_in 0 1
+E_a1_cm n_inp_cm inp n_cmfilt 0 {cmrr_max_inv}
+E_vn_in inp_eff n_inp_cm n_noi_in 0 1
 G_a1 0 n_a1_dom inp_eff rg1 {gm1}
 R_a1 n_a1_dom 0 {r_p1} noisy=0
 C_a1 n_a1_dom 0 {c_dom}
@@ -55,7 +63,8 @@ PLACEHOLDER_RG_BLOCK_NOISELESS
 
 * Stage 2 (output-stage noise injected after Stage-1 gain)
 E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
-E_s2_ref n_s2_r n_s2_d ref 0 1
+E_s2_cm n_s2_c n_s2_d n_cmfilt 0 {cmrr_g1_inv}
+E_s2_ref n_s2_r n_s2_c ref 0 1
 E_vn_out n_s2_in n_s2_r n_noi_out 0 1
 PLACEHOLDER_S2_POLE_BLOCK_NOISELESS
 E_out out 0 PLACEHOLDER_S2_OUT 0 1

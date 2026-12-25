@@ -12,10 +12,9 @@ from opamp_model.cli_helpers import (
     add_output_args,
     add_simulator_args,
     build_inamp_config,
-    build_noise_config,
     resolve_engine_label,
 )
-from opamp_model.config import OpampConfig
+from opamp_model.config import OpampConfig, OpampNoiseConfig
 from opamp_model.inamp import (
     plot_inamp_bode,
     plot_inamp_cmrr,
@@ -48,14 +47,30 @@ def main() -> None:
     """Run InAmp AC, CMRR, dual-stage noise, and PGA gain-switch benches."""
     parser = argparse.ArgumentParser(description="3-Opamp Instrumentation Amplifier / PGA bench.")
     add_inamp_args(parser)
-    add_noise_args(parser)
+    add_noise_args(
+        parser,
+        default_en_white_nv=9.0,
+        default_en_flicker_1hz_nv=None,
+        default_in_white_pa=0.1,
+        default_in_flicker_1hz_pa=0.5,
+    )
     add_simulator_args(parser)
     add_output_args(parser)
     args = parser.parse_args()
 
     ia_cfg = build_inamp_config(args)
     opamp_cfg = OpampConfig()
-    noise = build_noise_config(args)
+    noise = (
+        OpampNoiseConfig(
+            en_white_v_per_sqrt_hz=0.0,
+            en_flicker_1hz_v_per_sqrt_hz=0.0,
+            in_white_a_per_sqrt_hz=0.0,
+            in_flicker_1hz_a_per_sqrt_hz=0.0,
+            noise_seed=args.noise_seed,
+        )
+        if args.ideal
+        else OpampNoiseConfig(noise_seed=args.noise_seed)
+    )
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 

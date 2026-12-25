@@ -271,19 +271,19 @@
       "source": "ngspice_wrdata"
     },
     "zout_peak_ohm": {
-      "value": 6.32541930937607,
+      "value": 7.245713036769294,
       "unit": "ohm",
       "status": "reported",
       "source": "ngspice_wrdata"
     },
     "zout_peak_freq_hz": {
-      "value": 501187.234,
+      "value": 560855.715,
       "unit": "Hz",
       "status": "reported",
       "source": "ngspice_wrdata"
     },
     "peaking_db": {
-      "value": 16.192441437,
+      "value": 17.372277637,
       "unit": "dB",
       "status": "reported",
       "source": "ngspice_wrdata"
@@ -339,13 +339,13 @@
       "source": "ngspice_wrdata"
     },
     "en_rti_1khz_v_per_sqrt_hz": {
-      "value": 1.1459052563460635e-08,
+      "value": 1.145905256381031e-08,
       "unit": "V/sqrt(Hz)",
       "status": "reported",
       "source": "ngspice_native_noise_merge"
     },
     "integrated_noise_rms_v": {
-      "value": 0.0002196959487415376,
+      "value": 0.00021969594874153255,
       "unit": "V",
       "status": "reported",
       "source": "ngspice_native_noise_merge"

@@ -64,40 +64,39 @@ else
     PYTHON="python3"
 fi
 
+engine_available() {
+    local engine="$1"
+    if [[ "${engine}" == "python" ]]; then
+        return 0
+    fi
+    if [[ "${engine}" == "ngspice" ]]; then
+        command -v ngspice >/dev/null 2>&1 || command -v ngspice-shared >/dev/null 2>&1
+        return $?
+    fi
+    if [[ "${engine}" == "spectre" ]]; then
+        if ! command -v spectre >/dev/null 2>&1 \
+            && [[ ! -x /eda/cadence/SPECTRE241/tools/bin/spectre ]] \
+            && [[ ! -x /eda/cadence/SPECTRE231/tools/bin/spectre ]]; then
+            return 1
+        fi
+        "${PYTHON}" -c "from opamp_model.spectre_engine import spectre_is_runnable; raise SystemExit(0 if spectre_is_runnable() else 1)"
+        return $?
+    fi
+    return 1
+}
+
 run_bench() {
     local engine="$1"
     local script="$2"
     local out="${OUTPUT_ROOT}/${engine}"
-    if [[ "${engine}" != "python" ]]; then
-        if [[ "${SKIP_MISSING}" -eq 1 ]]; then
-            if [[ "${engine}" == "ngspice" ]] && ! command -v ngspice >/dev/null 2>&1; then
-                echo "Skipping ngspice (${script}) — not on PATH."
-                return 0
-            fi
-            if [[ "${engine}" == "spectre" ]]; then
-                if ! command -v spectre >/dev/null 2>&1 \
-                    && [[ ! -x /eda/cadence/SPECTRE241/tools/bin/spectre ]] \
-                    && [[ ! -x /eda/cadence/SPECTRE231/tools/bin/spectre ]]; then
-                    echo "Skipping spectre (${script}) — not on PATH."
-                    return 0
-                fi
-                if ! "${PYTHON}" -c "from opamp_model.spectre_engine import spectre_is_runnable; raise SystemExit(0 if spectre_is_runnable() else 1)"; then
-                    echo "Skipping spectre (${script}) — license not configured."
-                    return 0
-                fi
-            fi
-        fi
-    fi
     echo "=== ${engine}: ${script} ==="
     if ! "${PYTHON}" "${ROOT_DIR}/scripts/${script}" \
         --simulator "${engine}" \
         --output-dir "${out}" \
         "${EXTRA_ARGS[@]}"; then
-        if [[ "${engine}" == "python" ]]; then
-            return 1
-        fi
-        echo "WARNING: ${engine}: ${script} failed; continuing batch."
-        return 0
+        rm -f "${out}/opamp_metrics.json"
+        echo "ERROR: ${engine}: ${script} failed." >&2
+        return 1
     fi
 }
 
@@ -106,10 +105,22 @@ write_report() {
     echo "=== ${engine}: REPORT.md ==="
     "${PYTHON}" "${ROOT_DIR}/scripts/write_engine_report.py" \
         --simulator "${engine}" \
-        --output-dir "${OUTPUT_ROOT}/${engine}" || true
+        --output-dir "${OUTPUT_ROOT}/${engine}"
 }
 
+ACTIVE_ENGINES=()
+
 for engine in python ngspice spectre; do
+    if ! engine_available "${engine}"; then
+        if [[ "${SKIP_MISSING}" -eq 1 ]]; then
+            echo "Skipping ${engine} — binary or license unavailable."
+            continue
+        fi
+        echo "ERROR: ${engine} is not available (pass --skip-missing to skip unavailable engines)." >&2
+        exit 1
+    fi
+    mkdir -p "${OUTPUT_ROOT}/${engine}"
+    rm -f "${OUTPUT_ROOT}/${engine}/opamp_metrics.json"
     for script in "${BENCH_SCRIPTS[@]}"; do
         run_bench "${engine}" "${script}"
     done
@@ -122,12 +133,18 @@ for engine in python ngspice spectre; do
         run_bench "${engine}" "${script}"
     done
     write_report "${engine}"
+    ACTIVE_ENGINES+=("${engine}")
 done
 
 if [[ -f "${ROOT_DIR}/scripts/compare_engines.py" ]]; then
-    echo "=== compare_engines.py ==="
+    if [[ "${#ACTIVE_ENGINES[@]}" -lt 2 ]]; then
+        echo "ERROR: Fewer than 2 engines ran (${ACTIVE_ENGINES[*]}); cannot run cross-engine comparison." >&2
+        exit 1
+    fi
+    echo "=== compare_engines.py (${ACTIVE_ENGINES[*]}) ==="
     "${PYTHON}" "${ROOT_DIR}/scripts/compare_engines.py" \
-        --output-root "${OUTPUT_ROOT}" || true
+        --output-root "${OUTPUT_ROOT}" \
+        --engines "${ACTIVE_ENGINES[@]}"
 fi
 
 echo "Batch complete under ${OUTPUT_ROOT}/"

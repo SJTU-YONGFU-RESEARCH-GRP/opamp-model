@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -37,9 +37,12 @@ from opamp_model.inamp import (
     InAmpNoiseResult,
     InAmpSimulationResult,
     InAmpSwitchResult,
+    _inamp_output_from_pins,
+    _input_pin_voltages,
     build_inamp_noise_result,
     inamp_ac_from_bode,
     inamp_cmrr_from_bode,
+    inamp_stage1_transfer,
     inamp_stage2_transfer,
     inamp_switch_from_tran,
 )
@@ -61,6 +64,8 @@ from opamp_model.refbuf import (
     RefBufSimulationResult,
     RefBufZoutResult,
     kickback_from_tran,
+    merge_refbuf_zout_sweeps,
+    refbuf_peak_refinement_window,
     zout_from_ac_bode,
 )
 from opamp_model.tia import TiaSimulationResult, bode_to_tia_result
@@ -1350,7 +1355,8 @@ def _ngspice_refbuf_common_blocks(cfg: RefBufConfig) -> tuple[str, str, str]:
         wp2 = 2.0 * math.pi * cfg.fp2_hz
         r_fp2 = 1.0 / (wp2 * _REFBUF_CDOM_F)
         fp2_block = (
-            f"R_fp2 n_dom n_p2 {_spectre_value(r_fp2)}\n"
+            "E_fp2buf n_p2_in 0 n_dom 0 1\n"
+            f"R_fp2 n_p2_in n_p2 {_spectre_value(r_fp2)}\n"
             f"C_fp2 n_p2 0 {_spectre_value(_REFBUF_CDOM_F)}"
         )
         p2_node = "n_p2"
@@ -1487,7 +1493,7 @@ def simulate_refbuf_zout_ngspice(
     *,
     template_name: str = "refbuf_zout.cir",
 ) -> RefBufZoutResult:
-    """Run Reference Buffer Zout(f) AC bench in ngspice."""
+    """Run Reference Buffer Zout(f) AC bench in ngspice with local peak refinement."""
     repo = package_root()
     template = repo / "testbench" / "ngspice" / template_name
     ng_dir = output_dir / "ngspice"
@@ -1510,7 +1516,54 @@ def simulate_refbuf_zout_ngspice(
         msg = f"ngspice refbuf Zout failed (rc={completed.returncode}); see {log_path}"
         raise RuntimeError(msg)
     bode = read_ngspice_ac_wrdata(wrdata_path)
-    return zout_from_ac_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+    freq = bode["frequency_hz"]
+    gain_db = bode["gain_db"]
+    phase_deg = bode["phase_deg"]
+
+    window = refbuf_peak_refinement_window(freq, np.power(10.0, gain_db / 20.0))
+    if window is not None:
+        f_lo, f_hi, dec_fine = window
+        fine_cfg = replace(
+            cfg,
+            sweep=BenchSweepConfig(
+                f_start_hz=f_lo,
+                f_stop_hz=f_hi,
+                points_per_decade=dec_fine,
+            ),
+        )
+        fine_netlist = ng_dir / "refbuf_zout_fine.cir"
+        fine_raw = ng_dir / "refbuf_zout_fine.raw"
+        fine_text = render_ngspice_refbuf_zout_netlist(template, fine_cfg).replace(
+            "wrdata refbuf_zout.raw",
+            "wrdata refbuf_zout_fine.raw",
+        )
+        fine_netlist.write_text(fine_text, encoding="utf-8")
+        fine_log = logs_dir / "ngspice_refbuf_zout_fine.log"
+        fine_completed = subprocess.run(
+            [find_ngspice_executable(), "-b", fine_netlist.name],
+            cwd=ng_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        fine_log.write_text(fine_completed.stdout + fine_completed.stderr, encoding="utf-8")
+        if fine_completed.returncode != 0 or not fine_raw.is_file():
+            msg = (
+                f"ngspice refbuf Zout fine pass failed (rc={fine_completed.returncode}); "
+                f"see {fine_log}"
+            )
+            raise RuntimeError(msg)
+        fine_bode = read_ngspice_ac_wrdata(fine_raw)
+        freq, gain_db, phase_deg = merge_refbuf_zout_sweeps(
+            freq,
+            gain_db,
+            phase_deg,
+            fine_bode["frequency_hz"],
+            fine_bode["gain_db"],
+            fine_bode["phase_deg"],
+        )
+
+    return zout_from_ac_bode(cfg, freq, gain_db, phase_deg)
 
 
 def simulate_refbuf_kickback_ngspice(
@@ -1698,6 +1751,10 @@ def render_ngspice_inamp_noise_netlist(
     wp1 = 2.0 * math.pi * cfg.gbw_hz / a0
     gm1 = _INAMP_CDOM_F * 2.0 * math.pi * cfg.gbw_hz
     r_p1 = 1.0 / (wp1 * _INAMP_CDOM_F)
+    cmrr_g1_inv = 1.0 / max(cfg.cmrr_g1_linear, 1.0) if cfg.cmrr_g1_db > 0.0 else 0.0
+    cmrr_max_inv = (
+        1.0 / max(cfg.cmrr_max_linear, 1.0) if math.isfinite(cfg.cmrr_max_linear) else 0.0
+    )
     gain_err_mult = 1.0 + cfg.gain_error_fraction
     k_t4 = 4.0 * 1.380649e-23 * 300.0
     rn_in = (
@@ -1723,6 +1780,8 @@ def render_ngspice_inamp_noise_netlist(
         "c_dom": _spectre_value(_INAMP_CDOM_F),
         "gm1": _spectre_value(gm1),
         "r_p1": _spectre_value(r_p1),
+        "cmrr_g1_inv": _spectre_value(cmrr_g1_inv),
+        "cmrr_max_inv": _spectre_value(cmrr_max_inv),
         "rn_in_white": _spectre_value(rn_in),
         "rn_out_white": _spectre_value(rn_out),
         "g_in_curr": _spectre_value(g_in_curr),
@@ -1736,10 +1795,13 @@ def render_ngspice_inamp_noise_netlist(
     return (
         text.replace("PLACEHOLDER_GM1", _spectre_value(gm1))
         .replace("PLACEHOLDER_R_P1", _spectre_value(r_p1))
+        .replace("PLACEHOLDER_CMRR_G1_INV", _spectre_value(cmrr_g1_inv))
+        .replace("PLACEHOLDER_CMRR_MAX_INV", _spectre_value(cmrr_max_inv))
         .replace("PLACEHOLDER_RN_IN", _spectre_value(rn_in))
         .replace("PLACEHOLDER_RN_OUT", _spectre_value(rn_out))
         .replace("PLACEHOLDER_G_IN_CURR", _spectre_value(g_in_curr))
         .replace("PLACEHOLDER_INPUT_BLOCK_NOISELESS", blocks["input_block"])
+        .replace("PLACEHOLDER_CMRR_FILTER_BLOCK_NOISELESS", blocks["cmrr_filter_block"])
         .replace("PLACEHOLDER_RG_BLOCK_NOISELESS", blocks["rg_block"])
         .replace("PLACEHOLDER_S2_POLE_BLOCK_NOISELESS", blocks["s2_pole_block"])
         .replace("PLACEHOLDER_S2_OUT", blocks["s2_out"])
@@ -1907,11 +1969,13 @@ def simulate_inamp_noise_ngspice(
         raise RuntimeError(msg)
 
     noi = read_ngspice_noise_wrdata(noise_raw)
-    ac = read_ngspice_ac_wrdata(ac_raw)
     f = noi["frequency_hz"]
     onoise_white = noi["onoise_v_per_sqrt_hz"]
-    gain_ac = np.power(10.0, ac["gain_db"] / 20.0)
-    s2_mag = np.abs(inamp_stage2_transfer(cfg, f))
+    g1 = inamp_stage1_transfer(cfg, f)
+    h_s2 = inamp_stage2_transfer(cfg, f)
+    g_err = 1.0 + cfg.gain_error_fraction
+    gain_diff = np.abs(g_err * g1 * h_s2)
+    s2_mag = np.abs(h_s2)
 
     f_safe = np.maximum(f, 1.0e-30)
     en_in_f = cfg.en_in_flicker_1hz_v_per_sqrt_hz / np.power(f_safe, 0.5 * cfg.en_in_flicker_ef)
@@ -1919,10 +1983,14 @@ def simulate_inamp_noise_ngspice(
     rto_curr_f_sq = np.zeros_like(f, dtype=np.float64)
     if cfg.rsource_ohm > 0.0 and cfg.in_flicker_1hz_a_per_sqrt_hz > 0.0:
         in_f = cfg.in_flicker_1hz_a_per_sqrt_hz / np.power(f_safe, 0.5 * cfg.in_flicker_ef)
-        rto_curr_f_sq = 2.0 * (in_f * cfg.rsource_ohm * gain_ac) ** 2
+        vp1, vn1 = _input_pin_voltages(cfg, f, vs_p=1.0, vs_n=0.0)
+        vp2, vn2 = _input_pin_voltages(cfg, f, vs_p=0.0, vs_n=1.0)
+        z_tr_p = np.abs(_inamp_output_from_pins(cfg, f, vp1, vn1)) * cfg.rsource_ohm
+        z_tr_n = np.abs(_inamp_output_from_pins(cfg, f, vp2, vn2)) * cfg.rsource_ohm
+        rto_curr_f_sq = (in_f * z_tr_p) ** 2 + (in_f * z_tr_n) ** 2
 
     onoise_total = np.sqrt(
-        onoise_white**2 + (gain_ac * en_in_f) ** 2 + (s2_mag * en_out_f) ** 2 + rto_curr_f_sq
+        onoise_white**2 + (gain_diff * en_in_f) ** 2 + (s2_mag * en_out_f) ** 2 + rto_curr_f_sq
     ).astype(np.float64)
     return build_inamp_noise_result(
         cfg,

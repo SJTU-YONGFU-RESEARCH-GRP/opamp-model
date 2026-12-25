@@ -21,9 +21,9 @@
 | Metric | Value | Unit |
 | --- | --- | --- |
 | `zout_dc_ohm` | 0.0049995 | Ω |
-| `zout_peak_ohm` | 6.32542 | Ω |
-| `zout_peak_freq_hz` | 501187 | Hz |
-| `peaking_db` | 16.19 | dB |
+| `zout_peak_ohm` | 7.24574 | Ω |
+| `zout_peak_freq_hz` | 561048 | Hz |
+| `peaking_db` | 17.37 | dB |
 | `droop_peak_v` | 0.0011435 | V |
 | `settling_time_s` | 2.8139e-06 | s |
 | `lsb_error_band_v` | 1.90735e-05 | V |

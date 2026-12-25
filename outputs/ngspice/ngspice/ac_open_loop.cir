@@ -16,7 +16,7 @@
 
 .param a0_db=80.0
 .param gbw_hz=10000000
-.param fp2_hz=200000000
+.param fp2_hz=0
 .param fp3_hz=0
 .param fz_hz=0
 .param rin_ohm=1e+12
@@ -37,8 +37,7 @@ Eaux n1 0 inp inn {a0_linear}
 Rlp n1 n2_rc {rlp_ohm}
 Clp n2_rc 0 {clp_f}
 Elpbuf n2 0 n2_rc 0 1
-Rfp2 n2 n3 795.774715459
-Cfp2 n3 0 1e-12
+Efp2byp n3 0 n2 0 1
 Efzbyp n4 0 n3 0 1
 * fp3 bypassed
 Eout out 0 n4 0 1

@@ -1,7 +1,7 @@
 # opamp-model — ngspice netlist
 
 - **Engine:** `ngspice`
-- **Generated:** 2026-12-25 11:48:37 UTC
+- **Generated:** 2026-12-25 14:30:15 UTC
 - **Output directory:** `ngspice/`
 
 ## Bench reports
@@ -210,9 +210,9 @@ Gm
 
 RefBuf
   zout_dc_ohm: 0.0049995 ohm  [reported] (ngspice_wrdata)
-  zout_peak_ohm: 6.32542 ohm  [reported] (ngspice_wrdata)
-  zout_peak_freq_hz: 501187 Hz  [reported] (ngspice_wrdata)
-  peaking_db: 16.1924 dB  [reported] (ngspice_wrdata)
+  zout_peak_ohm: 7.24571 ohm  [reported] (ngspice_wrdata)
+  zout_peak_freq_hz: 560856 Hz  [reported] (ngspice_wrdata)
+  peaking_db: 17.3723 dB  [reported] (ngspice_wrdata)
   droop_peak_v: 0.00113964 V  [reported] (ngspice_tran_wrdata)
   settling_time_s: 2.81458e-06 s  [reported] (ngspice_tran_wrdata)
   lsb_error_band_v: 1.90735e-05 V  [param] (RefBufConfig)

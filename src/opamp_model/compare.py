@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -316,7 +317,7 @@ def _metric_entry(
     return entry if isinstance(entry, dict) else None
 
 
-def _metric_value(report: OpampMetricsReport, section: str, field: str) -> float | None:
+def _metric_value(report: OpampMetricsReport | None, section: str, field: str) -> float | None:
     """Extract a finite scalar from a metrics report section."""
     entry = _metric_entry(report, section, field)
     if entry is None:
@@ -328,7 +329,7 @@ def _metric_value(report: OpampMetricsReport, section: str, field: str) -> float
         val = float(raw)
     except (TypeError, ValueError):
         return None
-    if not (val == val):  # NaN
+    if not math.isfinite(val):
         return None
     return val
 
@@ -446,7 +447,7 @@ def _metric_sources(
             val = float(raw)
         except (TypeError, ValueError):
             continue
-        if not (val == val):
+        if not math.isfinite(val):
             continue
         source = entry.get("source")
         if isinstance(source, str) and source:
@@ -469,13 +470,34 @@ def _should_skip_parity(spec: MetricSpec, sources: dict[str, str]) -> bool:
     return False
 
 
+def _entry_is_nonfinite_reported(entry: dict[str, Any] | None) -> bool:
+    """Return True when an entry claims reported/missing status or has a non-finite raw value."""
+    if entry is None:
+        return False
+    status = entry.get("status")
+    if status in ("reported", "missing"):
+        return True
+    raw = entry.get("value")
+    if raw is None:
+        return False
+    try:
+        return not math.isfinite(float(raw))
+    except (TypeError, ValueError):
+        return True
+
+
 def compare_engines(
     output_root: Path,
     *,
     engines: tuple[str, ...] = DEFAULT_ENGINES,
     golden_path: Path | None = None,
 ) -> CompareResult:
-    """Compare metrics across peer engines under ``output_root``."""
+    """Compare metrics across peer engines under ``output_root``.
+
+    Requires every requested engine's ``opamp_metrics.json`` to exist and every
+    checked metric present on any engine to have finite values across all
+    requested engines.
+    """
     if golden_path is None:
         golden_path = package_root() / "docs" / "golden_metrics.yaml"
     golden = load_golden_metrics(golden_path if golden_path.is_file() else None)
@@ -489,28 +511,63 @@ def compare_engines(
     rows: list[MetricRow] = []
     failures: list[str] = []
 
+    if not engines:
+        failures.append("No engines requested for comparison.")
+    missing_engines = [engine for engine in engines if engine not in reports]
+    if missing_engines:
+        failures.append(
+            f"Missing metrics report for requested engine(s): {', '.join(missing_engines)}"
+        )
+
     for spec in COMPARE_METRICS:
+        entries: dict[str, dict[str, Any] | None] = {}
         engine_values: dict[str, float | None] = {}
         for engine in engines:
             report = reports.get(engine)
-            engine_values[engine] = (
-                _metric_value(report, spec.section, spec.field) if report else None
-            )
+            entries[engine] = _metric_entry(report, spec.section, spec.field)
+            engine_values[engine] = _metric_value(report, spec.section, spec.field)
 
-        finite = [v for v in engine_values.values() if v is not None]
+        present_engines = [e for e in engines if engine_values[e] is not None]
+        missing_for_spec = [e for e in engines if engine_values[e] is None]
+        finite = [float(engine_values[e]) for e in present_engines]
         spread = compute_spread(finite, kind=spec.spread_kind)
         sources = _metric_sources(reports, engines, spec)
-        parity_skipped = _should_skip_parity(spec, sources)
-        within = None if parity_skipped else _check_tolerance(spread, spec)
-        if within is False and spec.tolerance is not None:
-            limit = (
-                f"{spec.tolerance * 100:.0g}%"
-                if spec.spread_kind == "relative"
-                else f"{spec.tolerance:g} {spec.unit}"
-            )
-            failures.append(
-                f"{spec.label}: spread {_format_spread(spread, spec)} exceeds limit {limit}"
-            )
+
+        if len(present_engines) == len(engines) and len(engines) > 0:
+            parity_skipped = _should_skip_parity(spec, sources)
+            within = None if parity_skipped else _check_tolerance(spread, spec)
+            if within is False and spec.tolerance is not None:
+                limit = (
+                    f"{spec.tolerance * 100:.0g}%"
+                    if spec.spread_kind == "relative"
+                    else f"{spec.tolerance:g} {spec.unit}"
+                )
+                failures.append(
+                    f"{spec.label}: spread {_format_spread(spread, spec)} exceeds limit {limit}"
+                )
+        elif len(present_engines) > 0:
+            if spec.tolerance is not None:
+                parity_skipped = False
+                within = False
+                failures.append(
+                    f"{spec.label}: missing or non-finite value for engine(s): "
+                    f"{', '.join(missing_for_spec)}"
+                )
+            else:
+                parity_skipped = False
+                within = None
+        else:
+            if spec.tolerance is not None and any(
+                _entry_is_nonfinite_reported(entries[e]) for e in engines
+            ):
+                parity_skipped = False
+                within = False
+                failures.append(
+                    f"{spec.label}: missing or non-finite value across all requested engines"
+                )
+            else:
+                parity_skipped = True
+                within = None
 
         rows.append(
             MetricRow(
@@ -523,6 +580,9 @@ def compare_engines(
                 parity_skipped=parity_skipped,
             )
         )
+
+    if not failures and not any(row.within_tolerance is not None for row in rows):
+        failures.append("No comparable tolerance-checked metrics found across requested engines.")
 
     return CompareResult(
         rows=rows,

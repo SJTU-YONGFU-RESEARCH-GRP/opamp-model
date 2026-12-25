@@ -12,6 +12,8 @@
 .param c_dom=1e-09
 .param gm1=0.0628318530718
 .param r_p1=1591549.43092
+.param cmrr_g1_inv=0.0001
+.param cmrr_max_inv=0
 .param rn_in_white=4889.00509833
 .param rn_out_white=295754.629405
 .param g_in_curr=0.00077690467648
@@ -44,8 +46,20 @@ RN_INP n_in_n 0 1
 G_IN_P inp 0 n_in_p 0 {g_in_curr}
 G_IN_N inn 0 n_in_n 0 {g_in_curr}
 
+* Common-mode average and lead-lag CMRR filter (noiseless)
+E_cm1 n_cm_mid 0 inp 0 0.5
+E_cm2 n_cm_in n_cm_mid inn 0 0.5
+R_cmhf n_cm_in n_cmhf 159.154943092 noisy=0
+C_cmhf n_cmhf 0 1e-12
+E_cmzbuf n_cmz 0 n_cmhf 0 1
+R_cmz n_cmz n_cmsum 1000 noisy=0
+C_cmz n_cmz n_cmsum 1.59154943092e-07
+V_cmsense n_cmsum 0 DC 0
+H_cmout n_cmfilt 0 V_cmsense 1000
+
 * Stage 1
-E_vn_in inp_eff inp n_noi_in 0 1
+E_a1_cm n_inp_cm inp n_cmfilt 0 {cmrr_max_inv}
+E_vn_in inp_eff n_inp_cm n_noi_in 0 1
 G_a1 0 n_a1_dom inp_eff rg1 {gm1}
 R_a1 n_a1_dom 0 {r_p1} noisy=0
 C_a1 n_a1_dom 0 {c_dom}
@@ -62,7 +76,8 @@ RG rg1 rg2 5488.88888889 noisy=0
 
 * Stage 2 (output-stage noise injected after Stage-1 gain)
 E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
-E_s2_ref n_s2_r n_s2_d ref 0 1
+E_s2_cm n_s2_c n_s2_d n_cmfilt 0 {cmrr_g1_inv}
+E_s2_ref n_s2_r n_s2_c ref 0 1
 E_vn_out n_s2_in n_s2_r n_noi_out 0 1
 R_s2 n_s2_in n_s2_p 31.8309886184 noisy=0
 C_s2 n_s2_p 0 1e-09

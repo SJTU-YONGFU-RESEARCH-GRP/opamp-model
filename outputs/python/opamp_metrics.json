@@ -271,19 +271,19 @@
       "source": "python_macromodel"
     },
     "zout_peak_ohm": {
-      "value": 6.32541932653905,
+      "value": 7.245749826118364,
       "unit": "ohm",
       "status": "reported",
       "source": "python_macromodel"
     },
     "zout_peak_freq_hz": {
-      "value": 501187.2336272725,
+      "value": 561375.857355796,
       "unit": "Hz",
       "status": "reported",
       "source": "python_macromodel"
     },
     "peaking_db": {
-      "value": 16.192441460546544,
+      "value": 17.372321738561784,
       "unit": "dB",
       "status": "reported",
       "source": "python_macromodel"
@@ -345,7 +345,7 @@
       "source": "python_macromodel"
     },
     "integrated_noise_rms_v": {
-      "value": 0.00021969598702424305,
+      "value": 0.00021969598702424308,
       "unit": "V",
       "status": "reported",
       "source": "python_macromodel"
