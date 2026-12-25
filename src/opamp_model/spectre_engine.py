@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -13,14 +14,40 @@ import numpy as np
 from numpy.typing import NDArray
 
 from opamp_model.ac import cmrr_from_aol_and_acm, extract_gbw_phase_margin
-from opamp_model.core import open_loop_transfer
 from opamp_model.cm_ps import CmrrSimulationResult, PsrrSimulationResult, psrr_db_from_transfer
-from opamp_model.config import BenchSweepConfig, GmConfig, OpampConfig, OpampNoiseConfig, TiaConfig
+from opamp_model.config import (
+    BenchSweepConfig,
+    GmConfig,
+    InAmpConfig,
+    OpampConfig,
+    OpampNoiseConfig,
+    RefBufConfig,
+    TiaConfig,
+)
+from opamp_model.core import open_loop_transfer
 from opamp_model.gm import GmAcSimulationResult, bode_to_gm_result
+from opamp_model.inamp import (
+    InAmpAcResult,
+    InAmpCmrrResult,
+    InAmpNoiseResult,
+    InAmpSimulationResult,
+    InAmpSwitchResult,
+    build_inamp_noise_result,
+    inamp_ac_from_bode,
+    inamp_cmrr_from_bode,
+    inamp_switch_from_tran,
+)
 from opamp_model.io import log_frequency_sweep, package_root, write_bode_csv, write_psrr_csv
 from opamp_model.model import AcSimulationResult, NoiseSimulationResult
 from opamp_model.ngspice_engine import merge_engine_noise_spectrum
 from opamp_model.noise_analysis import extract_noise_metrics
+from opamp_model.refbuf import (
+    RefBufKickbackResult,
+    RefBufSimulationResult,
+    RefBufZoutResult,
+    kickback_from_tran,
+    zout_from_ac_bode,
+)
 from opamp_model.spectre_psf import (
     SpectrePsfError,
     locate_ac_psf,
@@ -384,29 +411,42 @@ def render_spectre_noise_netlist(
     return _absolutize_spectre_includes(text, root)
 
 
+DEFAULT_SPECTRE_TIMEOUT_S = 180.0
+
+
+def _cleanup_ahdl_sim_db(work_dir: Path) -> None:
+    """Remove any Cadence ``*.ahdlSimDB`` compile caches generated in ``work_dir``."""
+    for cache_dir in work_dir.glob("*.ahdlSimDB"):
+        if cache_dir.is_dir():
+            shutil.rmtree(cache_dir, ignore_errors=True)
+
+
 def run_spectre_netlist(
     netlist: Path,
     *,
     cwd: Path | None = None,
-    timeout_s: float | None = None,
+    timeout_s: float | None = DEFAULT_SPECTRE_TIMEOUT_S,
     psf_format: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run Spectre on a rendered ``.scs`` netlist."""
+    """Run Spectre on a rendered ``.scs`` netlist with a hard timeout and cache cleanup."""
     executable = find_spectre_executable()
     work_dir = (cwd or netlist.parent).resolve()
     netlist_arg = netlist.name if netlist.resolve().parent == work_dir else str(netlist.resolve())
     args = [executable, netlist_arg, "+log", "status"]
     if psf_format is not None:
         args.extend(["-format", psf_format])
-    return subprocess.run(
-        args,
-        cwd=work_dir,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout_s,
-        env=_spectre_subprocess_env(),
-    )
+    try:
+        return subprocess.run(
+            args,
+            cwd=work_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout_s,
+            env=_spectre_subprocess_env(),
+        )
+    finally:
+        _cleanup_ahdl_sim_db(work_dir)
 
 
 @dataclass(frozen=True)
@@ -1307,3 +1347,470 @@ def simulate_thd_spectre(
         freq_hz,
     )
     return sine, thd
+
+
+# --- Reference Buffer (v0.5.0) ---
+
+
+def _spectre_refbuf_load_block(cfg: RefBufConfig) -> str:
+    """Build external Cload + ESR Spectre netlist statements."""
+    if cfg.cload_f <= 0.0:
+        return "// no external capacitive load"
+    if cfg.esr_ohm > 0.0:
+        return (
+            f"RESR (vout n_esr) resistor r={_format_param(cfg.esr_ohm)}\n"
+            f"CLOAD (n_esr 0) capacitor c={_format_param(cfg.cload_f)}"
+        )
+    return f"CLOAD (vout 0) capacitor c={_format_param(cfg.cload_f)}"
+
+
+def render_spectre_refbuf_zout_netlist(
+    template_path: Path,
+    cfg: RefBufConfig,
+    *,
+    repo_root: Path | None = None,
+) -> str:
+    """Render Spectre Reference Buffer closed-loop Zout(f) netlist."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
+    overrides = {
+        "vdd_v": _format_param(cfg.vdd_v),
+        "vss_v": _format_param(cfg.vss_v),
+        "vref_v": _format_param(cfg.vref_v),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "rout_ol_ohm": _format_param(max(cfg.rout_ol_ohm, 1.0e-6)),
+        "cload_f": _format_param(cfg.cload_f),
+        "esr_ohm": _format_param(cfg.esr_ohm),
+        "vos_v": _format_param(cfg.vos_v),
+        "vos_tc_v_per_c": _format_param(cfg.vos_tc_v_per_c),
+        "enable_temp_drift": _format_param(1 if cfg.enable_temp_drift else 0),
+        "tnom_c": _format_param(cfg.tnom_c),
+        "temp_c": _format_param(cfg.temp_c),
+        "f_start": _format_param(cfg.sweep.f_start_hz),
+        "f_stop": _format_param(cfg.sweep.f_stop_hz),
+        "dec": _format_param(cfg.sweep.points_per_decade),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    text = text.replace("PLACEHOLDER_LOAD_BLOCK", _spectre_refbuf_load_block(cfg))
+    return _absolutize_spectre_includes(text, root)
+
+
+def render_spectre_refbuf_kickback_netlist(
+    template_path: Path,
+    cfg: RefBufConfig,
+    *,
+    repo_root: Path | None = None,
+) -> str:
+    """Render Spectre Reference Buffer SAR kickback recovery transient netlist."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
+    t_edge = max(cfg.t_edge_s, 1.0e-12)
+    t_pw = (
+        max(cfg.duration_s * 4.0, 1.0)
+        if cfg.kick_mode == "step"
+        else max(cfg.t_kick_s - t_edge, 0.0)
+    )
+    t_per = max(cfg.duration_s * 4.0, 2.0 * t_pw + 1.0)
+    overrides = {
+        "vdd_v": _format_param(cfg.vdd_v),
+        "vss_v": _format_param(cfg.vss_v),
+        "vref_v": _format_param(cfg.vref_v),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "fp2_hz": _format_param(cfg.fp2_hz),
+        "rout_ol_ohm": _format_param(max(cfg.rout_ol_ohm, 1.0e-6)),
+        "cload_f": _format_param(cfg.cload_f),
+        "esr_ohm": _format_param(cfg.esr_ohm),
+        "vos_v": _format_param(cfg.vos_v),
+        "vos_tc_v_per_c": _format_param(cfg.vos_tc_v_per_c),
+        "enable_temp_drift": _format_param(1 if cfg.enable_temp_drift else 0),
+        "tnom_c": _format_param(cfg.tnom_c),
+        "temp_c": _format_param(cfg.temp_c),
+        "slew_vps": _format_param(cfg.slew_vps),
+        "isc_a": _format_param(cfg.isc_a),
+        "i_peak": _format_param(cfg.i_kick_peak_a),
+        "t_delay": _format_param(cfg.t_delay_s),
+        "t_edge": _format_param(t_edge),
+        "t_pw": _format_param(t_pw),
+        "t_per": _format_param(t_per),
+        "tstep": _format_param(cfg.dt_s),
+        "tstop": _format_param(cfg.duration_s),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    text = text.replace("PLACEHOLDER_LOAD_BLOCK", _spectre_refbuf_load_block(cfg))
+    return _absolutize_spectre_includes(text, root)
+
+
+def simulate_refbuf_zout_spectre(
+    cfg: RefBufConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "refbuf_zout.scs",
+) -> RefBufZoutResult:
+    """Run Reference Buffer Zout(f) AC bench in Cadence Spectre."""
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_refbuf_zout_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_refbuf_zout.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(completed, log_path=log_path, message="Spectre refbuf Zout failed")
+    bode = read_spectre_ac_from_netlists(logs_dir, stem=stem, signal="vout")
+    return zout_from_ac_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+
+
+def simulate_refbuf_kickback_spectre(
+    cfg: RefBufConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "refbuf_kickback.scs",
+) -> RefBufKickbackResult:
+    """Run Reference Buffer SAR kickback recovery transient in Cadence Spectre."""
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_refbuf_kickback_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_refbuf_kickback.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir, psf_format="psfascii")
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(
+        completed,
+        log_path=log_path,
+        message="Spectre refbuf kickback failed",
+    )
+    data = read_spectre_tran_from_netlists(logs_dir, stem=stem, signal="vout")
+    return kickback_from_tran(cfg, data["time_s"], data["signal_v"])
+
+
+def simulate_refbuf_spectre(
+    cfg: RefBufConfig,
+    output_dir: Path,
+) -> RefBufSimulationResult:
+    """Run both Reference Buffer Zout(f) and kickback benches in Cadence Spectre."""
+    return RefBufSimulationResult(
+        zout=simulate_refbuf_zout_spectre(cfg, output_dir),
+        kickback=simulate_refbuf_kickback_spectre(cfg, output_dir),
+    )
+
+
+# --- Instrumentation Amplifier / PGA (v0.5.0) ---
+
+
+def _spectre_inamp_rs_block(cfg: InAmpConfig, *, noiseless: bool = False) -> str:
+    """Build Spectre source-resistance or zero-ohm input-pin connection block."""
+    if cfg.rsource_ohm > 0.0:
+        ns = " isnoisy=no" if noiseless else ""
+        rs = _format_param(cfg.rsource_ohm)
+        return (
+            f"RS_P (src_p inp) resistor r={rs}{ns}\n"
+            f"RS_N (src_n inn) resistor r={rs}{ns}"
+        )
+    return "V_RSP (src_p inp) vsource dc=0\nV_RSN (src_n inn) vsource dc=0"
+
+
+def _spectre_inamp_rg_block(cfg: InAmpConfig, *, noiseless: bool = False) -> str:
+    """Build external RG resistor statement when ``gain_code == 0`` and ``RG < inf``."""
+    if cfg.gain_code > 0:
+        return f"// RG internal via GAIN_CODE={cfg.gain_code}"
+    rg = cfg.effective_rg_ohm
+    if math.isfinite(rg) and rg > 0.0:
+        ns = " isnoisy=no" if noiseless else ""
+        return f"RG (rg1 rg2) resistor r={_format_param(rg)}{ns}"
+    return "// RG open (G=1)"
+
+
+def _inamp_common_spectre_overrides(cfg: InAmpConfig) -> dict[str, str]:
+    """Return shared Spectre ``parameters`` overrides for InAmp benches."""
+    return {
+        "vdd_v": _format_param(cfg.vdd_v),
+        "vss_v": _format_param(cfg.vss_v),
+        "vref_v": _format_param(cfg.vref_v),
+        "rf_ohm": _format_param(cfg.rf_ohm),
+        "gain_code": _format_param(cfg.gain_code),
+        "gain_err_pct": _format_param(cfg.gain_err_pct),
+        "gain_tc_ppm_per_c": _format_param(cfg.gain_tc_ppm_per_c),
+        "enable_temp_drift": _format_param(1 if cfg.enable_temp_drift else 0),
+        "tnom_c": _format_param(cfg.tnom_c),
+        "temp_c": _format_param(cfg.temp_c),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "stage2_bw_hz": _format_param(cfg.stage2_bw_hz),
+        "cmrr_g1_db": _format_param(cfg.cmrr_g1_db),
+        "cmrr_max_db": _format_param(cfg.cmrr_max_db),
+        "cmrr_pole_hz": _format_param(cfg.cmrr_pole_hz),
+        "rin_diff_ohm": _format_param(cfg.rin_diff_ohm),
+        "cin_diff_f": _format_param(cfg.cin_diff_f),
+        "rcm_ohm": _format_param(cfg.rcm_ohm),
+        "ccm_f": _format_param(cfg.ccm_f),
+        "rcm_mismatch_pct": _format_param(cfg.rcm_mismatch_pct),
+        "ccm_mismatch_pct": _format_param(cfg.ccm_mismatch_pct),
+        "rout_ohm": _format_param(cfg.rout_ohm),
+        "cout_f": _format_param(cfg.cout_f),
+        "f_start": _format_param(cfg.sweep.f_start_hz),
+        "f_stop": _format_param(cfg.sweep.f_stop_hz),
+        "dec": _format_param(cfg.sweep.points_per_decade),
+    }
+
+
+def render_spectre_inamp_ac_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+    *,
+    repo_root: Path | None = None,
+) -> str:
+    """Render Spectre InAmp differential or common-mode AC netlist."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
+    for name, value in _inamp_common_spectre_overrides(cfg).items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    text = text.replace("PLACEHOLDER_INPUT_RS_BLOCK", _spectre_inamp_rs_block(cfg, noiseless=False))
+    text = text.replace("PLACEHOLDER_RG_BLOCK", _spectre_inamp_rg_block(cfg, noiseless=False))
+    return _absolutize_spectre_includes(text, root)
+
+
+def render_spectre_inamp_noise_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+    *,
+    repo_root: Path | None = None,
+) -> str:
+    """Render Spectre InAmp dual-stage native VA ``.noise`` netlist."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
+    overrides = {
+        **_inamp_common_spectre_overrides(cfg),
+        "en_in_white": _format_param(cfg.en_in_white_v_per_sqrt_hz),
+        "en_in_flicker_1hz": _format_param(cfg.en_in_flicker_1hz_v_per_sqrt_hz),
+        "en_in_flicker_ef": _format_param(cfg.en_in_flicker_ef),
+        "en_out_white": _format_param(cfg.en_out_white_v_per_sqrt_hz),
+        "en_out_flicker_1hz": _format_param(cfg.en_out_flicker_1hz_v_per_sqrt_hz),
+        "en_out_flicker_ef": _format_param(cfg.en_out_flicker_ef),
+        "in_white": _format_param(cfg.in_white_a_per_sqrt_hz),
+        "in_flicker_1hz": _format_param(cfg.in_flicker_1hz_a_per_sqrt_hz),
+        "in_flicker_ef": _format_param(cfg.in_flicker_ef),
+        "enable_noise": _format_param(1 if cfg.noise_enabled else 0),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    text = text.replace(
+        "PLACEHOLDER_INPUT_RS_BLOCK_NOISELESS",
+        _spectre_inamp_rs_block(cfg, noiseless=True),
+    )
+    text = text.replace(
+        "PLACEHOLDER_RG_BLOCK_NOISELESS",
+        _spectre_inamp_rg_block(cfg, noiseless=True),
+    )
+    return _absolutize_spectre_includes(text, root)
+
+
+def render_spectre_inamp_switch_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+    *,
+    repo_root: Path | None = None,
+) -> str:
+    """Render Spectre InAmp/PGA gain-switch transient netlist."""
+    root = repo_root or package_root()
+    text = template_path.read_text(encoding="utf-8")
+    g_rg_init = (cfg.g_switch_init - 1.0) / (2.0 * cfg.rf_ohm)
+    g_rg_final = (cfg.g_switch_final - 1.0) / (2.0 * cfg.rf_ohm)
+    g_rg_delta = g_rg_final - g_rg_init
+    t_pw = max(cfg.switch_duration_s * 4.0, 1.0)
+    t_per = t_pw * 2.0
+    overrides = {
+        "vdd_v": _format_param(cfg.vdd_v),
+        "vss_v": _format_param(cfg.vss_v),
+        "vref_v": _format_param(cfg.vref_v),
+        "vdiff_p": _format_param(cfg.vcm_v + 0.5 * cfg.vdiff_switch_v),
+        "vdiff_n": _format_param(cfg.vcm_v - 0.5 * cfg.vdiff_switch_v),
+        "rf_ohm": _format_param(cfg.rf_ohm),
+        "gain_err_pct": _format_param(cfg.gain_err_pct),
+        "gain_tc_ppm_per_c": _format_param(cfg.gain_tc_ppm_per_c),
+        "enable_temp_drift": _format_param(1 if cfg.enable_temp_drift else 0),
+        "tnom_c": _format_param(cfg.tnom_c),
+        "temp_c": _format_param(cfg.temp_c),
+        "a0_db": _format_param(cfg.a0_db),
+        "gbw_hz": _format_param(cfg.gbw_hz),
+        "stage2_bw_hz": _format_param(cfg.stage2_bw_hz),
+        "vos_in_v": _format_param(cfg.vos_in_v),
+        "vos_in_tc_v_per_c": _format_param(cfg.vos_in_tc_v_per_c),
+        "vos_out_v": _format_param(cfg.vos_out_v),
+        "vos_out_tc_v_per_c": _format_param(cfg.vos_out_tc_v_per_c),
+        "g_rg_init": _format_param(g_rg_init),
+        "g_rg_delta": _format_param(g_rg_delta),
+        "t_sw": _format_param(cfg.switch_time_s),
+        "t_edge": _format_param(max(cfg.switch_edge_s, 1.0e-12)),
+        "t_pw": _format_param(t_pw),
+        "t_per": _format_param(t_per),
+        "tstep": _format_param(cfg.switch_dt_s),
+        "tstop": _format_param(cfg.switch_duration_s),
+        "rout_ohm": _format_param(cfg.rout_ohm),
+    }
+    for name, value in overrides.items():
+        text = re.sub(
+            rf"^parameters\s+{name}=.*$",
+            f"parameters {name}={value}",
+            text,
+            flags=re.MULTILINE,
+        )
+    return _absolutize_spectre_includes(text, root)
+
+
+def simulate_inamp_ac_spectre(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_ac.scs",
+) -> InAmpAcResult:
+    """Run InAmp differential AC bench in Cadence Spectre."""
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_inamp_ac_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_inamp_ac.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(completed, log_path=log_path, message="Spectre inamp AC failed")
+    bode = read_spectre_ac_from_netlists(logs_dir, stem=stem, signal="out")
+    return inamp_ac_from_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+
+
+def simulate_inamp_cmrr_spectre(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    ac_result: InAmpAcResult | None = None,
+    template_name: str = "inamp_cmrr.scs",
+) -> InAmpCmrrResult:
+    """Run InAmp common-mode AC bench in Cadence Spectre and compute CMRR(f)."""
+    diff = ac_result if ac_result is not None else simulate_inamp_ac_spectre(cfg, output_dir)
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_inamp_ac_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_inamp_cmrr.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(completed, log_path=log_path, message="Spectre inamp CMRR failed")
+    cm = read_spectre_ac_from_netlists(logs_dir, stem=stem, signal="out")
+    return inamp_cmrr_from_bode(cfg, diff["frequency_hz"], diff["gain_db"], cm["gain_db"])
+
+
+def simulate_inamp_noise_spectre(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_noise.scs",
+) -> InAmpNoiseResult:
+    """Run InAmp dual-stage native VA ``.noise`` in Cadence Spectre."""
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_inamp_noise_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_inamp_noise.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir)
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(completed, log_path=log_path, message="Spectre inamp noise failed")
+    noi = read_spectre_noise_from_netlists(logs_dir, stem=stem, signal="out")
+    return build_inamp_noise_result(
+        cfg,
+        noi["frequency_hz"],
+        noi["noise_v_per_sqrt_hz"],
+        source="spectre_noise_psf",
+    )
+
+
+def simulate_inamp_gain_switch_spectre(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_gain_switch.scs",
+) -> InAmpSwitchResult:
+    """Run InAmp/PGA gain-switch transient in Cadence Spectre."""
+    repo = package_root()
+    template = repo / "testbench" / "spectre" / template_name
+    logs_dir = output_dir / "logs" / "netlists"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = logs_dir / template_name
+    netlist_path.write_text(
+        render_spectre_inamp_switch_netlist(template, cfg, repo_root=repo),
+        encoding="utf-8",
+    )
+    stem = template_name.replace(".scs", "")
+    log_path = output_dir / "logs" / "spectre_inamp_gain_switch.log"
+    completed = run_spectre_netlist(netlist_path, cwd=logs_dir, psf_format="psfascii")
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    _raise_if_spectre_failed(
+        completed,
+        log_path=log_path,
+        message="Spectre inamp gain-switch failed",
+    )
+    data = read_spectre_tran_from_netlists(logs_dir, stem=stem, signal="out")
+    return inamp_switch_from_tran(cfg, data["time_s"], data["signal_v"])
+
+
+def simulate_inamp_spectre(
+    cfg: InAmpConfig,
+    output_dir: Path,
+) -> InAmpSimulationResult:
+    """Run full InAmp characterization (AC, CMRR, noise, gain switch) in Spectre."""
+    ac = simulate_inamp_ac_spectre(cfg, output_dir)
+    cmrr = simulate_inamp_cmrr_spectre(cfg, output_dir, ac_result=ac)
+    noise = simulate_inamp_noise_spectre(cfg, output_dir)
+    switch = simulate_inamp_gain_switch_spectre(cfg, output_dir)
+    return InAmpSimulationResult(ac=ac, cmrr=cmrr, noise=noise, gain_switch=switch)

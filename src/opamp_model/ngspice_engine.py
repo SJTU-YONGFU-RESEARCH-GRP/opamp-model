@@ -19,9 +19,30 @@ from opamp_model.cm_ps import (
     PsrrSimulationResult,
     psrr_db_from_transfer,
 )
-from opamp_model.config import BenchSweepConfig, GmConfig, OpampConfig, OpampNoiseConfig, TiaConfig
+from opamp_model.config import (
+    BenchSweepConfig,
+    GmConfig,
+    InAmpConfig,
+    OpampConfig,
+    OpampNoiseConfig,
+    RefBufConfig,
+    TiaConfig,
+)
 from opamp_model.core import dominant_pole_rad_s
 from opamp_model.gm import GmAcSimulationResult, bode_to_gm_result
+from opamp_model.inamp import (
+    INAMP_CMRR_HF_CLAMP_HZ,
+    InAmpAcResult,
+    InAmpCmrrResult,
+    InAmpNoiseResult,
+    InAmpSimulationResult,
+    InAmpSwitchResult,
+    build_inamp_noise_result,
+    inamp_ac_from_bode,
+    inamp_cmrr_from_bode,
+    inamp_stage2_transfer,
+    inamp_switch_from_tran,
+)
 from opamp_model.io import (
     log_frequency_sweep,
     package_root,
@@ -32,21 +53,28 @@ from opamp_model.io import (
     write_bode_csv,
     write_psrr_csv,
 )
+from opamp_model.model import AcSimulationResult, NoiseSimulationResult
+from opamp_model.noise import flicker_voltage_density
+from opamp_model.noise_analysis import extract_noise_metrics
+from opamp_model.refbuf import (
+    RefBufKickbackResult,
+    RefBufSimulationResult,
+    RefBufZoutResult,
+    kickback_from_tran,
+    zout_from_ac_bode,
+)
+from opamp_model.tia import TiaSimulationResult, bode_to_tia_result
 from opamp_model.tran import (
     SlewMetrics,
     ThdMetrics,
-    TranStepResult,
     TranSineResult,
+    TranStepResult,
     compute_thd,
     extract_slew_rate,
     is_thd_ideal,
     overlay_transient_noise_on_sine,
     overlay_transient_noise_on_step,
 )
-from opamp_model.model import AcSimulationResult, NoiseSimulationResult
-from opamp_model.noise import flicker_voltage_density
-from opamp_model.noise_analysis import extract_noise_metrics
-from opamp_model.tia import TiaSimulationResult, bode_to_tia_result
 
 
 class NgspiceNotFoundError(RuntimeError):
@@ -1292,3 +1320,641 @@ def simulate_thd_ngspice(
         freq_hz,
     )
     return sine, thd
+
+
+# --- Reference Buffer (v0.5.0) ---
+
+
+_REFBUF_CDOM_F = 1.0e-9
+
+
+def _ngspice_refbuf_common_blocks(cfg: RefBufConfig) -> tuple[str, str, str]:
+    """Return ``(fp2_block, p2_node, load_block)`` for ngspice RefBuf decks."""
+    if cfg.fp2_hz > 0.0:
+        wp2 = 2.0 * math.pi * cfg.fp2_hz
+        r_fp2 = 1.0 / (wp2 * _REFBUF_CDOM_F)
+        fp2_block = (
+            f"R_fp2 n_dom n_p2 {_spectre_value(r_fp2)}\n"
+            f"C_fp2 n_p2 0 {_spectre_value(_REFBUF_CDOM_F)}"
+        )
+        p2_node = "n_p2"
+    else:
+        fp2_block = "* fp2 bypassed"
+        p2_node = "n_dom"
+
+    if cfg.cload_f > 0.0:
+        if cfg.esr_ohm > 0.0:
+            load_block = (
+                f"R_esr vout n_esr {_spectre_value(cfg.esr_ohm)}\n"
+                f"C_load n_esr 0 {_spectre_value(cfg.cload_f)}"
+            )
+        else:
+            load_block = f"C_load vout 0 {_spectre_value(cfg.cload_f)}"
+    else:
+        load_block = "* no external capacitive load"
+    return fp2_block, p2_node, load_block
+
+
+def render_ngspice_refbuf_zout_netlist(
+    template_path: Path,
+    cfg: RefBufConfig,
+) -> str:
+    """Render ngspice Reference Buffer closed-loop Zout(f) netlist."""
+    text = template_path.read_text(encoding="utf-8")
+    a0 = max(cfg.a0_linear, 1.0)
+    wp = 2.0 * math.pi * cfg.gbw_hz / a0
+    gm_dom = _REFBUF_CDOM_F * 2.0 * math.pi * cfg.gbw_hz
+    r_dom = 1.0 / (wp * _REFBUF_CDOM_F)
+    fp2_block, p2_node, load_block = _ngspice_refbuf_common_blocks(cfg)
+    replacements = {
+        "vref_v": _spectre_value(cfg.vref_v),
+        "a0_db": _spectre_value(cfg.a0_db),
+        "gbw_hz": _spectre_value(cfg.gbw_hz),
+        "rout_ol_ohm": _spectre_value(max(cfg.rout_ol_ohm, 1.0e-6)),
+        "cload_f": _spectre_value(cfg.cload_f),
+        "esr_ohm": _spectre_value(cfg.esr_ohm),
+        "c_dom": _spectre_value(_REFBUF_CDOM_F),
+        "gm_dom": _spectre_value(gm_dom),
+        "r_dom": _spectre_value(r_dom),
+        "f_start": _spectre_value(cfg.sweep.f_start_hz),
+        "f_stop": _spectre_value(cfg.sweep.f_stop_hz),
+        "dec": str(cfg.sweep.points_per_decade),
+    }
+    text = _apply_ngspice_param_replacements(text, replacements)
+    return (
+        text.replace("PLACEHOLDER_GM_DOM", _spectre_value(gm_dom))
+        .replace("PLACEHOLDER_R_DOM", _spectre_value(r_dom))
+        .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
+        .replace("PLACEHOLDER_P2_NODE", p2_node)
+        .replace("PLACEHOLDER_LOAD_BLOCK", load_block)
+    )
+
+
+def render_ngspice_refbuf_kickback_netlist(
+    template_path: Path,
+    cfg: RefBufConfig,
+) -> str:
+    """Render ngspice Reference Buffer SAR kickback transient netlist."""
+    text = template_path.read_text(encoding="utf-8")
+    a0 = max(cfg.a0_linear, 1.0)
+    wp = 2.0 * math.pi * cfg.gbw_hz / a0
+    gm_rad = 2.0 * math.pi * cfg.gbw_hz
+    gm_dom = _REFBUF_CDOM_F * gm_rad
+    r_dom = 1.0 / (wp * _REFBUF_CDOM_F)
+    dt_c = (cfg.temp_c - cfg.tnom_c) if cfg.enable_temp_drift else 0.0
+    v_in_dc = cfg.vref_v + cfg.vos_v + cfg.vos_tc_v_per_c * dt_c
+    fp2_block, p2_node, load_block = _ngspice_refbuf_common_blocks(cfg)
+
+    if cfg.slew_vps > 0.0:
+        vsat = max(cfg.slew_vps / gm_rad, 1.0e-6)
+        dom_driver = (
+            f"B_dom 0 n_dom I = {_spectre_value(_REFBUF_CDOM_F * cfg.slew_vps)} "
+            f"* tanh((V(vref_in) - V(vout)) / {_spectre_value(vsat)})"
+        )
+    else:
+        dom_driver = "G_dom 0 n_dom vref_in vout {gm_dom}"
+
+    r_ol = max(cfg.rout_ol_ohm, 1.0e-6)
+    if cfg.isc_a > 0.0:
+        rout_block = (
+            f"B_rout n_int vout I = {_spectre_value(cfg.isc_a)} "
+            f"* tanh(V(n_int, vout) / {_spectre_value(r_ol * cfg.isc_a)})"
+        )
+    else:
+        rout_block = "R_ol n_int vout {rout_ol_ohm}"
+
+    t_edge = max(cfg.t_edge_s, 1.0e-12)
+    if cfg.kick_mode == "step":
+        t_pw = max(cfg.duration_s * 4.0, 1.0)
+    else:
+        t_pw = max(cfg.t_kick_s - t_edge, 0.0)
+    t_per = max(cfg.duration_s * 4.0, 2.0 * t_pw + 1.0)
+
+    replacements = {
+        "v_in_dc": _spectre_value(v_in_dc),
+        "rout_ol_ohm": _spectre_value(r_ol),
+        "cload_f": _spectre_value(cfg.cload_f),
+        "esr_ohm": _spectre_value(cfg.esr_ohm),
+        "c_dom": _spectre_value(_REFBUF_CDOM_F),
+        "gm_dom": _spectre_value(gm_dom),
+        "r_dom": _spectre_value(r_dom),
+        "i_peak": _spectre_value(cfg.i_kick_peak_a),
+        "t_delay": _spectre_value(cfg.t_delay_s),
+        "t_edge": _spectre_value(t_edge),
+        "t_pw": _spectre_value(t_pw),
+        "t_per": _spectre_value(t_per),
+        "tstep": _spectre_value(cfg.dt_s),
+        "tstop": _spectre_value(cfg.duration_s),
+    }
+    text = _apply_ngspice_param_replacements(text, replacements)
+    return (
+        text.replace("PLACEHOLDER_GM_DOM", _spectre_value(gm_dom))
+        .replace("PLACEHOLDER_R_DOM", _spectre_value(r_dom))
+        .replace("PLACEHOLDER_I_PEAK", _spectre_value(cfg.i_kick_peak_a))
+        .replace("PLACEHOLDER_T_DELAY", _spectre_value(cfg.t_delay_s))
+        .replace("PLACEHOLDER_T_EDGE", _spectre_value(t_edge))
+        .replace("PLACEHOLDER_T_PW", _spectre_value(t_pw))
+        .replace("PLACEHOLDER_T_PER", _spectre_value(t_per))
+        .replace("PLACEHOLDER_TSTEP", _spectre_value(cfg.dt_s))
+        .replace("PLACEHOLDER_TSTOP", _spectre_value(cfg.duration_s))
+        .replace("PLACEHOLDER_DOM_DRIVER", dom_driver)
+        .replace("PLACEHOLDER_ROUT_BLOCK", rout_block)
+        .replace("PLACEHOLDER_FP2_BLOCK", fp2_block)
+        .replace("PLACEHOLDER_P2_NODE", p2_node)
+        .replace("PLACEHOLDER_LOAD_BLOCK", load_block)
+    )
+
+
+def simulate_refbuf_zout_ngspice(
+    cfg: RefBufConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "refbuf_zout.cir",
+) -> RefBufZoutResult:
+    """Run Reference Buffer Zout(f) AC bench in ngspice."""
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(render_ngspice_refbuf_zout_netlist(template, cfg), encoding="utf-8")
+    wrdata_path = ng_dir / "refbuf_zout.raw"
+    log_path = logs_dir / "ngspice_refbuf_zout.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not wrdata_path.is_file():
+        msg = f"ngspice refbuf Zout failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+    bode = read_ngspice_ac_wrdata(wrdata_path)
+    return zout_from_ac_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+
+
+def simulate_refbuf_kickback_ngspice(
+    cfg: RefBufConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "refbuf_kickback.cir",
+) -> RefBufKickbackResult:
+    """Run Reference Buffer SAR kickback recovery transient in ngspice."""
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(
+        render_ngspice_refbuf_kickback_netlist(template, cfg),
+        encoding="utf-8",
+    )
+    wrdata_path = ng_dir / "refbuf_kickback.raw"
+    log_path = logs_dir / "ngspice_refbuf_kickback.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not wrdata_path.is_file():
+        msg = f"ngspice refbuf kickback failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+    tran = read_ngspice_tran_wrdata(wrdata_path)
+    return kickback_from_tran(cfg, tran["time_s"], tran["signal_v"])
+
+
+def simulate_refbuf_ngspice(
+    cfg: RefBufConfig,
+    output_dir: Path,
+) -> RefBufSimulationResult:
+    """Run both Reference Buffer Zout(f) and kickback benches in ngspice."""
+    return RefBufSimulationResult(
+        zout=simulate_refbuf_zout_ngspice(cfg, output_dir),
+        kickback=simulate_refbuf_kickback_ngspice(cfg, output_dir),
+    )
+
+
+# --- Instrumentation Amplifier / PGA (v0.5.0) ---
+
+
+_INAMP_CDOM_F = 1.0e-9
+
+
+def _ngspice_inamp_common_blocks(
+    cfg: InAmpConfig,
+    *,
+    noiseless: bool = False,
+) -> dict[str, str]:
+    """Build reusable ngspice netlist blocks for 3-opamp InAmp benches."""
+    ns = " noisy=0" if noiseless else ""
+    in_lines: list[str] = []
+    if cfg.rsource_ohm > 0.0:
+        in_lines.append(f"RS_P src_p inp {_spectre_value(cfg.rsource_ohm)}{ns}")
+        in_lines.append(f"RS_N src_n inn {_spectre_value(cfg.rsource_ohm)}{ns}")
+    else:
+        in_lines.append("E_rsp inp 0 src_p 0 1")
+        in_lines.append("E_rsn inn 0 src_n 0 1")
+
+    if cfg.rin_diff_ohm > 0.0:
+        in_lines.append(f"R_ID inp inn {_spectre_value(cfg.rin_diff_ohm)}{ns}")
+    if cfg.cin_diff_f > 0.0:
+        in_lines.append(f"C_ID inp inn {_spectre_value(cfg.cin_diff_f)}")
+    if cfg.rcm_ohm > 0.0:
+        in_lines.append(f"R_CMP inp 0 {_spectre_value(cfg.rcm_p_ohm)}{ns}")
+        in_lines.append(f"R_CMN inn 0 {_spectre_value(cfg.rcm_n_ohm)}{ns}")
+    if cfg.ccm_f > 0.0:
+        if cfg.ccm_p_f > 0.0:
+            in_lines.append(f"C_CMP inp 0 {_spectre_value(cfg.ccm_p_f)}")
+        if cfg.ccm_n_f > 0.0:
+            in_lines.append(f"C_CMN inn 0 {_spectre_value(cfg.ccm_n_f)}")
+
+    rg = cfg.effective_rg_ohm
+    if math.isfinite(rg) and rg > 0.0:
+        rg_block = f"RG rg1 rg2 {_spectre_value(rg)}{ns}"
+    else:
+        rg_block = "* RG open (G=1)"
+
+    wp_hf = 2.0 * math.pi * INAMP_CMRR_HF_CLAMP_HZ
+    chf_f = _CHF_REF_F
+    rhf_ohm = 1.0 / (wp_hf * chf_f)
+    cm_lines = [
+        f"R_cmhf n_cm_in n_cmhf {_spectre_value(rhf_ohm)}{ns}",
+        f"C_cmhf n_cmhf 0 {_spectre_value(chf_f)}",
+    ]
+    if cfg.cmrr_pole_hz > 0.0:
+        wp_cmrr = 2.0 * math.pi * cfg.cmrr_pole_hz
+        rcm_z = _RPS_REF_OHM
+        ccm_z = 1.0 / (wp_cmrr * rcm_z)
+        cm_lines.extend(
+            [
+                "E_cmzbuf n_cmz 0 n_cmhf 0 1",
+                f"R_cmz n_cmz n_cmsum {_spectre_value(rcm_z)}{ns}",
+                f"C_cmz n_cmz n_cmsum {_spectre_value(ccm_z)}",
+                "V_cmsense n_cmsum 0 DC 0",
+                f"H_cmout n_cmfilt 0 V_cmsense {_spectre_value(rcm_z)}",
+            ]
+        )
+    else:
+        cm_lines.append("E_cmout n_cmfilt 0 n_cmhf 0 1")
+
+    if cfg.stage2_bw_hz > 0.0:
+        wp_s2 = 2.0 * math.pi * cfg.stage2_bw_hz
+        r_s2 = 1.0 / (wp_s2 * _INAMP_CDOM_F)
+        s2_block = (
+            f"R_s2 n_s2_in n_s2_p {_spectre_value(r_s2)}{ns}\n"
+            f"C_s2 n_s2_p 0 {_spectre_value(_INAMP_CDOM_F)}"
+        )
+        s2_out = "n_s2_p"
+    else:
+        s2_block = "* stage-2 pole bypassed"
+        s2_out = "n_s2_in"
+
+    return {
+        "input_block": "\n".join(in_lines),
+        "rg_block": rg_block,
+        "cmrr_filter_block": "\n".join(cm_lines),
+        "s2_pole_block": s2_block,
+        "s2_out": s2_out,
+    }
+
+
+def render_ngspice_inamp_ac_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+) -> str:
+    """Render ngspice InAmp differential or common-mode AC netlist."""
+    text = template_path.read_text(encoding="utf-8")
+    a0 = max(cfg.a0_linear, 1.0)
+    wp1 = 2.0 * math.pi * cfg.gbw_hz / a0
+    gm1 = _INAMP_CDOM_F * 2.0 * math.pi * cfg.gbw_hz
+    r_p1 = 1.0 / (wp1 * _INAMP_CDOM_F)
+    cmrr_g1_inv = 1.0 / max(cfg.cmrr_g1_linear, 1.0) if cfg.cmrr_g1_db > 0.0 else 0.0
+    cmrr_max_inv = (
+        1.0 / max(cfg.cmrr_max_linear, 1.0) if math.isfinite(cfg.cmrr_max_linear) else 0.0
+    )
+    gain_err_mult = 1.0 + cfg.gain_error_fraction
+    blocks = _ngspice_inamp_common_blocks(cfg, noiseless=False)
+
+    replacements = {
+        "rf_ohm": _spectre_value(cfg.rf_ohm),
+        "gain_err_mult": _spectre_value(gain_err_mult),
+        "c_dom": _spectre_value(_INAMP_CDOM_F),
+        "gm1": _spectre_value(gm1),
+        "r_p1": _spectre_value(r_p1),
+        "cmrr_g1_inv": _spectre_value(cmrr_g1_inv),
+        "cmrr_max_inv": _spectre_value(cmrr_max_inv),
+        "rout_ohm": _spectre_value(cfg.rout_ohm),
+        "cout_f": _spectre_value(cfg.cout_f),
+        "f_start": _spectre_value(cfg.sweep.f_start_hz),
+        "f_stop": _spectre_value(cfg.sweep.f_stop_hz),
+        "dec": str(cfg.sweep.points_per_decade),
+    }
+    text = _apply_ngspice_param_replacements(text, replacements)
+    return (
+        text.replace("PLACEHOLDER_GM1", _spectre_value(gm1))
+        .replace("PLACEHOLDER_R_P1", _spectre_value(r_p1))
+        .replace("PLACEHOLDER_CMRR_G1_INV", _spectre_value(cmrr_g1_inv))
+        .replace("PLACEHOLDER_CMRR_MAX_INV", _spectre_value(cmrr_max_inv))
+        .replace("PLACEHOLDER_INPUT_BLOCK", blocks["input_block"])
+        .replace("PLACEHOLDER_CMRR_FILTER_BLOCK", blocks["cmrr_filter_block"])
+        .replace("PLACEHOLDER_RG_BLOCK", blocks["rg_block"])
+        .replace("PLACEHOLDER_S2_POLE_BLOCK", blocks["s2_pole_block"])
+        .replace("PLACEHOLDER_S2_OUT", blocks["s2_out"])
+    )
+
+
+def render_ngspice_inamp_noise_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+) -> str:
+    """Render ngspice InAmp dual-stage native thermal ``.noise`` + AC netlist."""
+    text = template_path.read_text(encoding="utf-8")
+    a0 = max(cfg.a0_linear, 1.0)
+    wp1 = 2.0 * math.pi * cfg.gbw_hz / a0
+    gm1 = _INAMP_CDOM_F * 2.0 * math.pi * cfg.gbw_hz
+    r_p1 = 1.0 / (wp1 * _INAMP_CDOM_F)
+    gain_err_mult = 1.0 + cfg.gain_error_fraction
+    k_t4 = 4.0 * 1.380649e-23 * 300.0
+    rn_in = (
+        (cfg.en_in_white_v_per_sqrt_hz ** 2) / k_t4
+        if cfg.en_in_white_v_per_sqrt_hz > 0.0
+        else 1.0e-12
+    )
+    rn_out = (
+        (cfg.en_out_white_v_per_sqrt_hz ** 2) / k_t4
+        if cfg.en_out_white_v_per_sqrt_hz > 0.0
+        else 1.0e-12
+    )
+    g_in_curr = (
+        cfg.in_white_a_per_sqrt_hz / math.sqrt(k_t4)
+        if cfg.in_white_a_per_sqrt_hz > 0.0
+        else 0.0
+    )
+    blocks = _ngspice_inamp_common_blocks(cfg, noiseless=True)
+
+    replacements = {
+        "rf_ohm": _spectre_value(cfg.rf_ohm),
+        "gain_err_mult": _spectre_value(gain_err_mult),
+        "c_dom": _spectre_value(_INAMP_CDOM_F),
+        "gm1": _spectre_value(gm1),
+        "r_p1": _spectre_value(r_p1),
+        "rn_in_white": _spectre_value(rn_in),
+        "rn_out_white": _spectre_value(rn_out),
+        "g_in_curr": _spectre_value(g_in_curr),
+        "rout_ohm": _spectre_value(cfg.rout_ohm),
+        "cout_f": _spectre_value(cfg.cout_f),
+        "f_start": _spectre_value(cfg.sweep.f_start_hz),
+        "f_stop": _spectre_value(cfg.sweep.f_stop_hz),
+        "dec": str(cfg.sweep.points_per_decade),
+    }
+    text = _apply_ngspice_param_replacements(text, replacements)
+    return (
+        text.replace("PLACEHOLDER_GM1", _spectre_value(gm1))
+        .replace("PLACEHOLDER_R_P1", _spectre_value(r_p1))
+        .replace("PLACEHOLDER_RN_IN", _spectre_value(rn_in))
+        .replace("PLACEHOLDER_RN_OUT", _spectre_value(rn_out))
+        .replace("PLACEHOLDER_G_IN_CURR", _spectre_value(g_in_curr))
+        .replace("PLACEHOLDER_INPUT_BLOCK_NOISELESS", blocks["input_block"])
+        .replace("PLACEHOLDER_RG_BLOCK_NOISELESS", blocks["rg_block"])
+        .replace("PLACEHOLDER_S2_POLE_BLOCK_NOISELESS", blocks["s2_pole_block"])
+        .replace("PLACEHOLDER_S2_OUT", blocks["s2_out"])
+    )
+
+
+def render_ngspice_inamp_switch_netlist(
+    template_path: Path,
+    cfg: InAmpConfig,
+) -> str:
+    """Render ngspice InAmp/PGA gain-switch transient netlist."""
+    text = template_path.read_text(encoding="utf-8")
+    a0 = max(cfg.a0_linear, 1.0)
+    wp1 = 2.0 * math.pi * cfg.gbw_hz / a0
+    gm1 = _INAMP_CDOM_F * 2.0 * math.pi * cfg.gbw_hz
+    r_p1 = 1.0 / (wp1 * _INAMP_CDOM_F)
+    gain_err_mult = 1.0 + cfg.gain_error_fraction
+    dt_c = (cfg.temp_c - cfg.tnom_c) if cfg.enable_temp_drift else 0.0
+    vos_in_eff = cfg.vos_in_v + cfg.vos_in_tc_v_per_c * dt_c
+    vos_out_eff = cfg.vos_out_v + cfg.vos_out_tc_v_per_c * dt_c
+    g_rg_init = (cfg.g_switch_init - 1.0) / (2.0 * cfg.rf_ohm)
+    g_rg_final = (cfg.g_switch_final - 1.0) / (2.0 * cfg.rf_ohm)
+    g_rg_delta = g_rg_final - g_rg_init
+    t_pw = max(cfg.switch_duration_s * 4.0, 1.0)
+    t_per = t_pw * 2.0
+    blocks = _ngspice_inamp_common_blocks(cfg, noiseless=False)
+
+    replacements = {
+        "rf_ohm": _spectre_value(cfg.rf_ohm),
+        "gain_err_mult": _spectre_value(gain_err_mult),
+        "c_dom": _spectre_value(_INAMP_CDOM_F),
+        "gm1": _spectre_value(gm1),
+        "r_p1": _spectre_value(r_p1),
+        "vref_v": _spectre_value(cfg.vref_v),
+        "vdiff_p": _spectre_value(cfg.vcm_v + 0.5 * cfg.vdiff_switch_v),
+        "vdiff_n": _spectre_value(cfg.vcm_v - 0.5 * cfg.vdiff_switch_v),
+        "vos_in_eff": _spectre_value(vos_in_eff),
+        "vos_out_eff": _spectre_value(vos_out_eff),
+        "g_rg_init": _spectre_value(g_rg_init),
+        "g_rg_delta": _spectre_value(g_rg_delta),
+        "t_sw": _spectre_value(cfg.switch_time_s),
+        "t_edge": _spectre_value(max(cfg.switch_edge_s, 1.0e-12)),
+        "t_pw": _spectre_value(t_pw),
+        "t_per": _spectre_value(t_per),
+        "tstep": _spectre_value(cfg.switch_dt_s),
+        "tstop": _spectre_value(cfg.switch_duration_s),
+        "rout_ohm": _spectre_value(cfg.rout_ohm),
+    }
+    text = _apply_ngspice_param_replacements(text, replacements)
+    return (
+        text.replace("PLACEHOLDER_GM1", _spectre_value(gm1))
+        .replace("PLACEHOLDER_R_P1", _spectre_value(r_p1))
+        .replace("PLACEHOLDER_VREF", _spectre_value(cfg.vref_v))
+        .replace("PLACEHOLDER_VDIFF_P", _spectre_value(cfg.vcm_v + 0.5 * cfg.vdiff_switch_v))
+        .replace("PLACEHOLDER_VDIFF_N", _spectre_value(cfg.vcm_v - 0.5 * cfg.vdiff_switch_v))
+        .replace("PLACEHOLDER_VOS_IN", _spectre_value(vos_in_eff))
+        .replace("PLACEHOLDER_VOS_OUT", _spectre_value(vos_out_eff))
+        .replace("PLACEHOLDER_G_RG_INIT", _spectre_value(g_rg_init))
+        .replace("PLACEHOLDER_G_RG_DELTA", _spectre_value(g_rg_delta))
+        .replace("PLACEHOLDER_T_SW", _spectre_value(cfg.switch_time_s))
+        .replace("PLACEHOLDER_T_EDGE", _spectre_value(max(cfg.switch_edge_s, 1.0e-12)))
+        .replace("PLACEHOLDER_T_PW", _spectre_value(t_pw))
+        .replace("PLACEHOLDER_T_PER", _spectre_value(t_per))
+        .replace("PLACEHOLDER_TSTEP", _spectre_value(cfg.switch_dt_s))
+        .replace("PLACEHOLDER_TSTOP", _spectre_value(cfg.switch_duration_s))
+        .replace("PLACEHOLDER_S2_POLE_BLOCK", blocks["s2_pole_block"])
+        .replace("PLACEHOLDER_S2_OUT", blocks["s2_out"])
+    )
+
+
+def simulate_inamp_ac_ngspice(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_ac.cir",
+) -> InAmpAcResult:
+    """Run InAmp differential AC bench in ngspice."""
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(render_ngspice_inamp_ac_netlist(template, cfg), encoding="utf-8")
+    wrdata_path = ng_dir / "inamp_ac_bode.raw"
+    log_path = logs_dir / "ngspice_inamp_ac.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not wrdata_path.is_file():
+        msg = f"ngspice inamp AC failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+    bode = read_ngspice_ac_wrdata(wrdata_path)
+    return inamp_ac_from_bode(cfg, bode["frequency_hz"], bode["gain_db"], bode["phase_deg"])
+
+
+def simulate_inamp_cmrr_ngspice(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    ac_result: InAmpAcResult | None = None,
+    template_name: str = "inamp_cmrr.cir",
+) -> InAmpCmrrResult:
+    """Run InAmp common-mode AC bench in ngspice and compute CMRR(f)."""
+    diff = ac_result if ac_result is not None else simulate_inamp_ac_ngspice(cfg, output_dir)
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(render_ngspice_inamp_ac_netlist(template, cfg), encoding="utf-8")
+    wrdata_path = ng_dir / "inamp_cm.raw"
+    log_path = logs_dir / "ngspice_inamp_cmrr.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not wrdata_path.is_file():
+        msg = f"ngspice inamp CMRR failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+    cm = read_ngspice_ac_wrdata(wrdata_path)
+    return inamp_cmrr_from_bode(cfg, diff["frequency_hz"], diff["gain_db"], cm["gain_db"])
+
+
+def simulate_inamp_noise_ngspice(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_noise.cir",
+) -> InAmpNoiseResult:
+    """Run InAmp dual-stage native ``.noise`` thermal + 1/f flicker merge in ngspice."""
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(render_ngspice_inamp_noise_netlist(template, cfg), encoding="utf-8")
+    noise_raw = ng_dir / "inamp_noise.raw"
+    ac_raw = ng_dir / "inamp_noise_ac.raw"
+    log_path = logs_dir / "ngspice_inamp_noise.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not noise_raw.is_file() or not ac_raw.is_file():
+        msg = f"ngspice inamp noise failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+
+    noi = read_ngspice_noise_wrdata(noise_raw)
+    ac = read_ngspice_ac_wrdata(ac_raw)
+    f = noi["frequency_hz"]
+    onoise_white = noi["onoise_v_per_sqrt_hz"]
+    gain_ac = np.power(10.0, ac["gain_db"] / 20.0)
+    s2_mag = np.abs(inamp_stage2_transfer(cfg, f))
+
+    f_safe = np.maximum(f, 1.0e-30)
+    en_in_f = cfg.en_in_flicker_1hz_v_per_sqrt_hz / np.power(f_safe, 0.5 * cfg.en_in_flicker_ef)
+    en_out_f = cfg.en_out_flicker_1hz_v_per_sqrt_hz / np.power(f_safe, 0.5 * cfg.en_out_flicker_ef)
+    rto_curr_f_sq = np.zeros_like(f, dtype=np.float64)
+    if cfg.rsource_ohm > 0.0 and cfg.in_flicker_1hz_a_per_sqrt_hz > 0.0:
+        in_f = cfg.in_flicker_1hz_a_per_sqrt_hz / np.power(f_safe, 0.5 * cfg.in_flicker_ef)
+        rto_curr_f_sq = 2.0 * (in_f * cfg.rsource_ohm * gain_ac) ** 2
+
+    onoise_total = np.sqrt(
+        onoise_white**2 + (gain_ac * en_in_f) ** 2 + (s2_mag * en_out_f) ** 2 + rto_curr_f_sq
+    ).astype(np.float64)
+    return build_inamp_noise_result(
+        cfg,
+        f,
+        onoise_total,
+        source="ngspice_native_noise_merge",
+    )
+
+
+def simulate_inamp_gain_switch_ngspice(
+    cfg: InAmpConfig,
+    output_dir: Path,
+    *,
+    template_name: str = "inamp_gain_switch.cir",
+) -> InAmpSwitchResult:
+    """Run InAmp/PGA gain-switch transient in ngspice."""
+    repo = package_root()
+    template = repo / "testbench" / "ngspice" / template_name
+    ng_dir = output_dir / "ngspice"
+    logs_dir = output_dir / "logs"
+    ng_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    netlist_path = ng_dir / template_name
+    netlist_path.write_text(render_ngspice_inamp_switch_netlist(template, cfg), encoding="utf-8")
+    wrdata_path = ng_dir / "inamp_gain_switch.raw"
+    log_path = logs_dir / "ngspice_inamp_gain_switch.log"
+    completed = subprocess.run(
+        [find_ngspice_executable(), "-b", netlist_path.name],
+        cwd=ng_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    if completed.returncode != 0 or not wrdata_path.is_file():
+        msg = f"ngspice inamp gain-switch failed (rc={completed.returncode}); see {log_path}"
+        raise RuntimeError(msg)
+    tran = read_ngspice_tran_wrdata(wrdata_path)
+    return inamp_switch_from_tran(cfg, tran["time_s"], tran["signal_v"])
+
+
+def simulate_inamp_ngspice(
+    cfg: InAmpConfig,
+    output_dir: Path,
+) -> InAmpSimulationResult:
+    """Run full InAmp characterization (AC, CMRR, noise, gain switch) in ngspice."""
+    ac = simulate_inamp_ac_ngspice(cfg, output_dir)
+    cmrr = simulate_inamp_cmrr_ngspice(cfg, output_dir, ac_result=ac)
+    noise = simulate_inamp_noise_ngspice(cfg, output_dir)
+    switch = simulate_inamp_gain_switch_ngspice(cfg, output_dir)
+    return InAmpSimulationResult(ac=ac, cmrr=cmrr, noise=noise, gain_switch=switch)

@@ -1,7 +1,7 @@
 # PSRR bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 14:17:08 UTC
+- **Generated:** 2026-12-25 11:48:05 UTC
 - **PSRR pole:** 100 Hz
 
 ### Macromodel parameters

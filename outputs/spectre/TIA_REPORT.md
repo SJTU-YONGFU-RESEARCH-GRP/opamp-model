@@ -1,7 +1,7 @@
 # TIA AC bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:18:43 UTC
+- **Generated:** 2026-12-25 11:50:30 UTC
 - **Transfer:** Vout / Iin (Ω)
 
 ### Macromodel parameters

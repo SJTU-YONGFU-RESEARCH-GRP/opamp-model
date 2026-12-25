@@ -83,6 +83,17 @@ Paper reference: [Flicker Noise Analysis on Chopper Amplifier (IEEE Xplore)](htt
 | Gm bandwidth `bandwidth_hz` (−3 dB) | Hz | Gm AC | **reported** (python, ngspice, spectre) |
 | `gm(f)` curve | S | Gm AC | **reported** (`gm_vs_f.svg`) |
 
+## Reference Buffer & InAmp / PGA (v0.5.0)
+
+| Metric | Unit | Bench | Status |
+| --- | --- | --- | --- |
+| `zout_dc_ohm` / `zout_peak_ohm` / `zout_peak_freq_hz` | Ω / Hz | RefBuf | **reported** (`run_refbuf.py`, python, ngspice, spectre) |
+| `droop_peak_v` / `settling_time_s` (0.5 LSB @ 16-bit) | V / s | RefBuf | **reported** (`run_refbuf.py`, python, ngspice, spectre) |
+| `gain_dc_db` / `bandwidth_hz` (`G = 1 + 2*RF/RG`) | dB / Hz | InAmp | **reported** (`run_inamp.py`, python, ngspice, spectre) |
+| `cmrr_dc_db` / `cmrr_hf_db` | dB | InAmp | **reported** (`run_inamp.py`, python, ngspice, spectre) |
+| `en_rti_1khz_v_per_sqrt_hz` / `integrated_noise_rms_v` | V/√Hz / V | InAmp | **reported** (`run_inamp.py`, python, ngspice, spectre) |
+| `switch_settling_time_s` (0.01%) | s | InAmp | **reported** (`run_inamp.py`, python, ngspice, spectre) |
+
 ## Unified report file (`opamp_metrics.json`)
 
 Each engine directory merges metrics across benches via ``preserve_metrics_sections``:
@@ -98,7 +109,9 @@ Each engine directory merges metrics across benches via ``preserve_metrics_secti
   "noise": { "en_white_v_per_sqrt_hz": { ... }, "en_flicker_corner_hz": { ... }, ... },
   "large_signal": { "slew_pos_vps": { ... }, "slew_neg_vps": { ... }, "thd_db": { ... }, ... },
   "tia": { "zt_dc_ohm": { ... }, "zt_dc_db": { ... }, "bandwidth_hz": { ... } },
-  "gm": { "gm_s": { ... }, "rout_ohm": { ... }, "gain_db": { ... }, "bandwidth_hz": { ... } }
+  "gm": { "gm_s": { ... }, "rout_ohm": { ... }, "gain_db": { ... }, "bandwidth_hz": { ... } },
+  "refbuf": { "zout_dc_ohm": { ... }, "zout_peak_ohm": { ... }, "droop_peak_v": { ... }, "settling_time_s": { ... } },
+  "inamp": { "gain_dc_db": { ... }, "bandwidth_hz": { ... }, "cmrr_dc_db": { ... }, "integrated_noise_rms_v": { ... }, "switch_settling_time_s": { ... } }
 }
 ```
 
@@ -114,6 +127,8 @@ outputs/<engine>/SLEW_REPORT.md
 outputs/<engine>/THD_REPORT.md
 outputs/<engine>/TIA_REPORT.md
 outputs/<engine>/GM_AC_REPORT.md
+outputs/<engine>/REFBUF_REPORT.md
+outputs/<engine>/INAMP_REPORT.md
 outputs/<engine>/REPORT.md           # index + standalone SVG gallery
 outputs/<engine>/opamp_metrics.json
 outputs/<engine>/*.csv, *.svg

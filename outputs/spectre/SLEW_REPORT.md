@@ -1,7 +1,7 @@
 # TRAN slew-rate bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:19:18 UTC
+- **Generated:** 2026-12-25 11:52:20 UTC
 - **Extraction:** 10–90 % output swing (see `tran.extract_slew_rate`)
 
 ### Macromodel parameters

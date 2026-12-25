@@ -1,0 +1,268 @@
+// Configurable 3-Opamp Instrumentation Amplifier / PGA macromodel (v0.5.0).
+//
+// AD620 / INA128 / PGA-style 3-opamp architecture with ports:
+//   (inp, inn, ref, rg1, rg2, out, vdd, vss)
+//
+// Features:
+// - Gain equation G = 1 + 2*RF/RG via external RG across (rg1, rg2) when GAIN_CODE=0,
+//   or programmable internal PGA resistor ladder when GAIN_CODE in [1..8]
+//   (1->1, 2->2, 3->5, 4->10, 5->20, 6->50, 7->100, 8->1000)
+// - Gain error (GAIN_ERR_PCT) and live temperature drift (GAIN_TC_PPM_PER_C)
+// - Gain- and frequency-dependent CMRR: scales +20 dB/dec with G up to optional
+//   CMRR_MAX_DB ceiling and rolls off at -20 dB/dec above CMRR_POLE_HZ
+// - Differential & mismatched common-mode input impedance (RCM_MISMATCH_PCT, CCM_MISMATCH_PCT)
+// - Dual-stage input + output voltage noise and input current noise
+// - Explicit RC state nodes for exact DC, AC, noise, and gain-switch transient parity
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+(* instance_parameter_list = {
+    RF_OHM, GAIN_CODE, GAIN_ERR_PCT, GAIN_TC_PPM_PER_C,
+    ENABLE_TEMP_DRIFT, TNOM_C,
+    A0_DB, GBW_HZ, STAGE2_BW_HZ,
+    CMRR_G1_DB, CMRR_MAX_DB, CMRR_POLE_HZ,
+    RIN_DIFF_OHM, CIN_DIFF_F, RCM_OHM, CCM_F,
+    RCM_MISMATCH_PCT, CCM_MISMATCH_PCT,
+    VOS_IN_V, VOS_IN_TC_V_PER_C, VOS_OUT_V, VOS_OUT_TC_V_PER_C,
+    IB_A, IOS_A, IQ_A,
+    ROUT_OHM, COUT_F, ENABLE_INTERNAL_ROUT,
+    EN_IN_WHITE_V_PER_SQRT_HZ, EN_IN_FLICKER_1HZ_V_PER_SQRT_HZ, EN_IN_FLICKER_EF,
+    EN_OUT_WHITE_V_PER_SQRT_HZ, EN_OUT_FLICKER_1HZ_V_PER_SQRT_HZ, EN_OUT_FLICKER_EF,
+    IN_WHITE_A_PER_SQRT_HZ, IN_FLICKER_1HZ_A_PER_SQRT_HZ, IN_FLICKER_EF,
+    ENABLE_NOISE
+} *)
+module configurable_inamp(inp, inn, ref, rg1, rg2, out, vdd, vss);
+
+    input inp, inn, ref, vdd, vss;
+    electrical inp, inn, ref, vdd, vss;
+    inout rg1, rg2;
+    electrical rg1, rg2;
+    output out;
+    electrical out;
+
+    electrical n_noi_in;
+    electrical n_noi_out;
+    electrical n_a1_dom;
+    electrical n_a2_dom;
+    electrical n_a1;
+    electrical n_a2;
+    electrical n_cm_hf;
+    electrical n_s2;
+    electrical n_int;
+
+    // Gain architecture (AD620 default RF = 24.7 kOhm)
+    parameter real RF_OHM = 24.7e3;
+    parameter integer GAIN_CODE = 0 from [0:8];
+    parameter real GAIN_ERR_PCT = 0.0;
+    parameter real GAIN_TC_PPM_PER_C = 0.0;
+    parameter real ENABLE_TEMP_DRIFT = 0.0;
+    parameter real TNOM_C = 25.0;
+
+    // Stage-1 & Stage-2 dynamics
+    parameter real A0_DB = 100.0;
+    parameter real GBW_HZ = 10.0e6;
+    parameter real STAGE2_BW_HZ = 5.0e6;
+
+    // CMRR vs gain & frequency
+    parameter real CMRR_G1_DB = 80.0;
+    parameter real CMRR_MAX_DB = 0.0;
+    parameter real CMRR_POLE_HZ = 1.0e3;
+
+    // Input impedance & mismatch
+    parameter real RIN_DIFF_OHM = 10.0e9;
+    parameter real CIN_DIFF_F = 2.0e-12;
+    parameter real RCM_OHM = 10.0e9;
+    parameter real CCM_F = 2.0e-12;
+    parameter real RCM_MISMATCH_PCT = 0.0;
+    parameter real CCM_MISMATCH_PCT = 0.0;
+
+    // DC precision & power
+    parameter real VOS_IN_V = 0.0;
+    parameter real VOS_IN_TC_V_PER_C = 0.0;
+    parameter real VOS_OUT_V = 0.0;
+    parameter real VOS_OUT_TC_V_PER_C = 0.0;
+    parameter real IB_A = 0.0;
+    parameter real IOS_A = 0.0;
+    parameter real IQ_A = 0.0;
+
+    // Output stage (external ROUT/COUT in bench by default)
+    parameter real ROUT_OHM = 50.0;
+    parameter real COUT_F = 2.0e-12;
+    parameter real ENABLE_INTERNAL_ROUT = 0.0;
+
+    // Dual-stage input + output voltage noise & input current noise
+    parameter real EN_IN_WHITE_V_PER_SQRT_HZ = 9.0e-9;
+    parameter real EN_IN_FLICKER_1HZ_V_PER_SQRT_HZ = 30.0e-9;
+    parameter real EN_IN_FLICKER_EF = 1.0;
+    parameter real EN_OUT_WHITE_V_PER_SQRT_HZ = 70.0e-9;
+    parameter real EN_OUT_FLICKER_1HZ_V_PER_SQRT_HZ = 200.0e-9;
+    parameter real EN_OUT_FLICKER_EF = 1.0;
+    parameter real IN_WHITE_A_PER_SQRT_HZ = 0.1e-12;
+    parameter real IN_FLICKER_1HZ_A_PER_SQRT_HZ = 0.5e-12;
+    parameter real IN_FLICKER_EF = 1.0;
+    parameter real ENABLE_NOISE = 0.0;
+
+    real temp_c, dt_c;
+    real gain_err_frac, vos_in_eff, vos_out_eff;
+    real a0_linear, wp1, gm1, wp_s2, wp_cmrr, wp_hf;
+    real cmrr_g1_linear, cmrr_max_linear;
+    real c_dom, c_hf;
+    real g_code, rg_int;
+    real rcm_p, rcm_n, ccm_p, ccm_n, delta_r, delta_c;
+    real v_cm_in, v_cm_filt, v_cm_in_err, v_cm_s2;
+    real v_err_1, v_err_2, v_s2_target;
+    real en_in_w, en_in_f, en_out_w, en_out_f, in_w, in_f;
+
+    analog begin
+        c_dom = 1.0e-9;
+        c_hf = 1.0e-12;
+
+        temp_c = $temperature - 273.15;
+        dt_c = (ENABLE_TEMP_DRIFT != 0.0) ? (temp_c - TNOM_C) : 0.0;
+        gain_err_frac = (GAIN_ERR_PCT * 1.0e-2) + (GAIN_TC_PPM_PER_C * 1.0e-6 * dt_c);
+        vos_in_eff = VOS_IN_V + VOS_IN_TC_V_PER_C * dt_c;
+        vos_out_eff = VOS_OUT_V + VOS_OUT_TC_V_PER_C * dt_c;
+
+        a0_linear = pow(10.0, A0_DB / 20.0);
+        if (a0_linear < 1.0)
+            a0_linear = 1.0;
+        wp1 = 2.0 * `M_PI * GBW_HZ / a0_linear;
+        gm1 = 2.0 * `M_PI * GBW_HZ;
+        wp_s2 = (STAGE2_BW_HZ > 0.0) ? (2.0 * `M_PI * STAGE2_BW_HZ) : 0.0;
+        wp_hf = 2.0 * `M_PI * 1.0e9;
+
+        cmrr_g1_linear = (CMRR_G1_DB > 0.0) ? pow(10.0, CMRR_G1_DB / 20.0) : 1.0e30;
+        if (cmrr_g1_linear < 1.0)
+            cmrr_g1_linear = 1.0;
+        cmrr_max_linear = (CMRR_MAX_DB > 0.0) ? pow(10.0, CMRR_MAX_DB / 20.0) : 1.0e30;
+        if (cmrr_max_linear < 1.0)
+            cmrr_max_linear = 1.0;
+
+        // Dual-stage ground-referenced voltage noise nodes (0 V DC)
+        if (ENABLE_NOISE != 0.0) begin
+            en_in_w = EN_IN_WHITE_V_PER_SQRT_HZ * EN_IN_WHITE_V_PER_SQRT_HZ;
+            en_in_f = EN_IN_FLICKER_1HZ_V_PER_SQRT_HZ * EN_IN_FLICKER_1HZ_V_PER_SQRT_HZ;
+            V(n_noi_in) <+ white_noise(en_in_w, "inamp_en_in_white")
+                         + flicker_noise(en_in_f, EN_IN_FLICKER_EF, "inamp_en_in_flicker");
+
+            en_out_w = EN_OUT_WHITE_V_PER_SQRT_HZ * EN_OUT_WHITE_V_PER_SQRT_HZ;
+            en_out_f = EN_OUT_FLICKER_1HZ_V_PER_SQRT_HZ * EN_OUT_FLICKER_1HZ_V_PER_SQRT_HZ;
+            V(n_noi_out) <+ white_noise(en_out_w, "inamp_en_out_white")
+                          + flicker_noise(en_out_f, EN_OUT_FLICKER_EF, "inamp_en_out_flicker");
+        end else begin
+            V(n_noi_in) <+ 0.0;
+            V(n_noi_out) <+ 0.0;
+        end
+
+        // Common-mode lead-lag filter: (1 + s/wp_cmrr) / (1 + s/wp_hf)
+        v_cm_in = 0.5 * (V(inp) + V(inn));
+        I(n_cm_hf) <+ (V(n_cm_hf) - v_cm_in) * (c_hf * wp_hf) + c_hf * ddt(V(n_cm_hf));
+        if (CMRR_POLE_HZ > 0.0) begin
+            wp_cmrr = 2.0 * `M_PI * CMRR_POLE_HZ;
+            v_cm_filt = V(n_cm_hf) + ddt(V(n_cm_hf)) / wp_cmrr;
+        end else begin
+            v_cm_filt = V(n_cm_hf);
+        end
+        v_cm_in_err = (CMRR_MAX_DB > 0.0) ? (v_cm_filt / cmrr_max_linear) : 0.0;
+        v_cm_s2 = (CMRR_G1_DB > 0.0) ? (v_cm_filt / cmrr_g1_linear) : 0.0;
+
+        // Stage 1: dual non-inverting op-amps A1 & A2 with feedback RF across (n_a1, rg1) & (n_a2, rg2)
+        v_err_1 = V(inp) + vos_in_eff + V(n_noi_in) + v_cm_in_err - V(rg1);
+        v_err_2 = V(inn) - V(rg2);
+
+        I(n_a1_dom) <+ -c_dom * gm1 * v_err_1 + V(n_a1_dom) * (c_dom * wp1) + c_dom * ddt(V(n_a1_dom));
+        I(n_a2_dom) <+ -c_dom * gm1 * v_err_2 + V(n_a2_dom) * (c_dom * wp1) + c_dom * ddt(V(n_a2_dom));
+        V(n_a1) <+ V(n_a1_dom);
+        V(n_a2) <+ V(n_a2_dom);
+
+        if (RF_OHM > 0.0) begin
+            I(n_a1, rg1) <+ V(n_a1, rg1) / RF_OHM;
+            I(n_a2, rg2) <+ V(n_a2, rg2) / RF_OHM;
+        end
+
+        // Optional internal PGA gain-code resistor across (rg1, rg2)
+        g_code = 1.0;
+        if (GAIN_CODE == 2) g_code = 2.0;
+        else if (GAIN_CODE == 3) g_code = 5.0;
+        else if (GAIN_CODE == 4) g_code = 10.0;
+        else if (GAIN_CODE == 5) g_code = 20.0;
+        else if (GAIN_CODE == 6) g_code = 50.0;
+        else if (GAIN_CODE == 7) g_code = 100.0;
+        else if (GAIN_CODE == 8) g_code = 1000.0;
+
+        if (g_code > 1.0 && RF_OHM > 0.0) begin
+            rg_int = 2.0 * RF_OHM / (g_code - 1.0);
+            I(rg1, rg2) <+ V(rg1, rg2) / rg_int;
+        end
+
+        // Stage 2: unity-gain difference amplifier with ref pin, gain error/drift, stage-2 CMRR & noise
+        v_s2_target = V(ref)
+                    + (1.0 + gain_err_frac) * (V(n_a1) - V(n_a2))
+                    + v_cm_s2
+                    + vos_out_eff
+                    + V(n_noi_out);
+
+        if (STAGE2_BW_HZ > 0.0) begin
+            I(n_s2) <+ (V(n_s2) - v_s2_target) * (c_dom * wp_s2) + c_dom * ddt(V(n_s2));
+        end else begin
+            V(n_s2) <+ v_s2_target;
+        end
+
+        // Output stage
+        if (ENABLE_INTERNAL_ROUT != 0.0 && ROUT_OHM > 0.0) begin
+            V(n_int) <+ V(n_s2);
+            I(n_int, out) <+ V(n_int, out) / ROUT_OHM;
+            if (COUT_F > 0.0)
+                I(out) <+ COUT_F * ddt(V(out));
+        end else begin
+            V(n_int) <+ 0.0;
+            V(out) <+ V(n_s2);
+        end
+
+        // Differential input impedance
+        if (RIN_DIFF_OHM > 0.0)
+            I(inp, inn) <+ V(inp, inn) / RIN_DIFF_OHM;
+        if (CIN_DIFF_F > 0.0)
+            I(inp, inn) <+ CIN_DIFF_F * ddt(V(inp, inn));
+
+        // Common-mode input impedance with mismatch between inp and inn
+        delta_r = 0.5 * RCM_MISMATCH_PCT * 1.0e-2;
+        delta_c = 0.5 * CCM_MISMATCH_PCT * 1.0e-2;
+        if (RCM_OHM > 0.0) begin
+            rcm_p = RCM_OHM * max(1.0 + delta_r, 1.0e-6);
+            rcm_n = RCM_OHM * max(1.0 - delta_r, 1.0e-6);
+            I(inp) <+ V(inp) / rcm_p;
+            I(inn) <+ V(inn) / rcm_n;
+        end
+        if (CCM_F > 0.0) begin
+            ccm_p = CCM_F * max(1.0 + delta_c, 0.0);
+            ccm_n = CCM_F * max(1.0 - delta_c, 0.0);
+        end else begin
+            ccm_p = 0.0;
+            ccm_n = 0.0;
+        end
+        I(inp) <+ ccm_p * ddt(V(inp));
+        I(inn) <+ ccm_n * ddt(V(inn));
+
+        // DC input bias & offset currents
+        if (IB_A != 0.0 || IOS_A != 0.0) begin
+            I(inp, vss) <+ IB_A + 0.5 * IOS_A;
+            I(inn, vss) <+ IB_A - 0.5 * IOS_A;
+        end
+
+        // Uncorrelated input current noise on inp and inn
+        if (ENABLE_NOISE != 0.0 && (IN_WHITE_A_PER_SQRT_HZ > 0.0 || IN_FLICKER_1HZ_A_PER_SQRT_HZ > 0.0)) begin
+            in_w = IN_WHITE_A_PER_SQRT_HZ * IN_WHITE_A_PER_SQRT_HZ;
+            in_f = IN_FLICKER_1HZ_A_PER_SQRT_HZ * IN_FLICKER_1HZ_A_PER_SQRT_HZ;
+            I(inp, vss) <+ white_noise(in_w, "inamp_in_white_p")
+                         + flicker_noise(in_f, IN_FLICKER_EF, "inamp_in_flicker_p");
+            I(inn, vss) <+ white_noise(in_w, "inamp_in_white_n")
+                         + flicker_noise(in_f, IN_FLICKER_EF, "inamp_in_flicker_n");
+        end
+
+        if (IQ_A > 0.0)
+            I(vdd, vss) <+ IQ_A;
+    end
+
+endmodule

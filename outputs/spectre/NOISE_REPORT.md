@@ -1,7 +1,7 @@
 # Noise bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:18:16 UTC
+- **Generated:** 2026-12-25 11:49:49 UTC
 - **Noise model:** enabled
 - **Analysis band:** 1 Hz – 1e+08 Hz
 

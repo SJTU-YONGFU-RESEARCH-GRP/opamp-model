@@ -2,17 +2,17 @@
 
 [![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-green?logo=creativecommons&logoColor=white)](https://creativecommons.org/licenses/by/4.0/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776ab?logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-0.4.0-blue?logo=semver&logoColor=white)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue?logo=semver&logoColor=white)](CHANGELOG.md)
 [![Verilog-A](https://img.shields.io/badge/HDL-Verilog--A-00599C)](#project-layout)
-[![Macromodels](https://img.shields.io/badge/models-Op--Amp%20%7C%20TIA%20%7C%20Gm-orange)](#features)
+[![Macromodels](https://img.shields.io/badge/models-Op--Amp%20%7C%20TIA%20%7C%20Gm%20%7C%20RefBuf%20%7C%20InAmp-orange)](#features)
 [![Simulators](https://img.shields.io/badge/simulators-Python%20%7C%20ngspice%20%7C%20Spectre-blueviolet)](#multi-engine-workflow)
 [![Configurable Op-Amp](https://img.shields.io/badge/opamp-P0%2FP1%2FP2%20enhanced-2ea44f)](docs/README.md#verilog-a-macromodel-enhancements-configurable_opampva-configurable_tiava-configurable_gmva)
 [![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)](#development)
 [![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)](#development)
 
-**Configurable behavioral macromodels for amplifiers** — voltage op-amps, transimpedance (TIA), and transconductance (Gm) blocks — with one shared equation set across Python, ngspice, and Cadence Spectre.
+**Configurable behavioral macromodels for amplifiers** — voltage op-amps, transimpedance (TIA), transconductance (Gm), SAR ADC Reference Buffers, and 3-opamp Instrumentation Amplifiers / PGAs — with one shared equation set across Python, ngspice, and Cadence Spectre.
 
-From a single parameter set you can run AC/STB, AC peaking, noise, CMRR/PSRR, slew, THD, TIA, and Gm benches; compare all three engines peer-to-peer (no golden simulator, 14/14 tolerance-checked metrics passing); and ship a typed Python API, Verilog-A macromodels, and SPICE/Spectre testbenches. Macromodel equations and parity rules are documented in [docs/MODEL.md](docs/MODEL.md).
+From a single parameter set you can run AC/STB, AC peaking, noise, CMRR/PSRR, slew, THD, TIA, Gm, Reference Buffer (`Zout` peaking & SAR kickback recovery), and InAmp/PGA (gain/CMRR/dual-stage noise/gain-switch) benches; compare all three engines peer-to-peer (no golden simulator, 25/25 tolerance-checked metrics passing); and ship a typed Python API, Verilog-A macromodels, and SPICE/Spectre testbenches. Macromodel equations and parity rules are documented in [docs/MODEL.md](docs/MODEL.md).
 
 - **Repository:** [SJTU-YONGFU-RESEARCH-GRP/opamp-model](https://github.com/SJTU-YONGFU-RESEARCH-GRP/opamp-model)
 - **License:** CC BY 4.0 ([LICENSE](LICENSE))
@@ -54,9 +54,9 @@ Full transistor-level op-amp netlists are slow to simulate inside multi-block sy
 
 | Area | What is included |
 | --- | --- |
-| **Models** | 43-parameter voltage op-amp (`configurable_opamp.va`: 3-pole + zero AC, CMRR/±PSRR poles, `ZID`/`ZIC`, DC `VOS`/`IB`/`IOS`/`IQ`, voltage & current noise, asymmetric anti-windup slew limiting, soft rail & `ISC` clamping, internal `ROUT`/`COUT`, weak `A2`/`A3` THD, live temp drift); native Python/ngspice/Verilog-A TIA (`configurable_tia.va`) and Gm (`configurable_gm.va`) macromodels |
+| **Models** | 43-parameter voltage op-amp (`configurable_opamp.va`), inverting TIA (`configurable_tia.va`), transconductance OTA (`configurable_gm.va`), SAR ADC Reference Buffer (`configurable_refbuf.va`: inductive `Zout(f)` peaking under `Cload`/`ESR`, kickback charge-injection pulse/step & N-bit recovery), and 3-opamp InAmp/PGA (`configurable_inamp.va`: `G = 1 + 2*RF/RG` or `GAIN_CODE`, gain error/temp drift, gain/freq-dependent CMRR, input impedance mismatch, dual-stage noise, gain-switch settling) |
 | **Engines** | `python` (closed-form / numerical), `ngspice` (`testbench/ngspice/*.cir`, `wrdata` + `.noise`), `spectre` (`veriloga/*.va` + `testbench/spectre/*.scs`, PSF) |
-| **Benches** | `run_ac.py`, `run_stb.py`, `run_noise.py`, `run_psrr.py`, `run_ac_comp.py`, `run_slew.py`, `run_thd.py`, `run_tia_ac.py`, `run_gm_ac.py` |
+| **Benches** | `run_ac.py`, `run_stb.py`, `run_noise.py`, `run_psrr.py`, `run_ac_comp.py`, `run_slew.py`, `run_thd.py`, `run_tia_ac.py`, `run_gm_ac.py`, `run_refbuf.py`, `run_inamp.py` |
 | **Artifacts** | Per-bench `*_REPORT.md`, standalone 1-plot-per-image SVGs, CSV sweeps, `opamp_metrics.json`, engine-level `REPORT.md`, cross-engine `COMPARE_REPORT.md` |
 
 No engine is treated as golden: each simulator produces its own curves and metrics (see [docs/bench_spec.md](docs/bench_spec.md)).
@@ -113,6 +113,8 @@ python scripts/run_slew.py --output-dir outputs/python
 python scripts/run_thd.py --output-dir outputs/python
 python scripts/run_tia_ac.py --output-dir outputs/python
 python scripts/run_gm_ac.py --output-dir outputs/python
+python scripts/run_refbuf.py --output-dir outputs/python
+python scripts/run_inamp.py --output-dir outputs/python
 ```
 
 Example with ngspice or Spectre:
@@ -145,6 +147,8 @@ Options: `--output-root DIR`, `--skip-missing` (skip ngspice/Spectre when binari
 | PSRR | Full | Native `psrr.cir` (`ngspice_psrr`) | Native VA `psrr.scs` (`spectre_psrr`) |
 | Slew / THD | Full | Native `slew_follower.cir`, `thd_open_loop.cir` (`wrdata`) | Native VA `slew_follower.scs`, `thd_open_loop.scs` (PSF) |
 | TIA / Gm AC | Full | Native `run_tia_ac.cir`, `run_gm_ac.cir` (`wrdata`) | Native VA `run_tia_ac.scs`, `run_gm_ac.scs` (PSF) |
+| Reference Buffer | Full | Native `refbuf_{zout,kickback}.cir` (`wrdata`) | Native VA `refbuf_{zout,kickback}.scs` (PSF) |
+| InAmp / PGA | Full | Native `inamp_{ac,cmrr,noise,gain_switch}.cir` (`wrdata` + `.noise`) | Native VA `inamp_{ac,cmrr,noise,gain_switch}.scs` (PSF) |
 
 See [docs/bench_spec.md](docs/bench_spec.md) for artifacts and netlist paths.
 
@@ -153,14 +157,18 @@ See [docs/bench_spec.md](docs/bench_spec.md) for artifacts and netlist paths.
 ```python
 from opamp_model import (
     GmConfig,
+    InAmpConfig,
     OpampConfig,
     OpampNoiseConfig,
+    RefBufConfig,
     TiaConfig,
     simulate_ac,
     simulate_cmrr,
     simulate_gm_ac,
+    simulate_inamp,
     simulate_noise,
     simulate_psrr,
+    simulate_refbuf,
     simulate_stb,
     simulate_tia_ac,
 )
@@ -174,6 +182,8 @@ psrr = simulate_psrr(cfg)
 n = simulate_noise(cfg, noise)
 tia = simulate_tia_ac(cfg, TiaConfig())
 gm = simulate_gm_ac(GmConfig())
+refbuf = simulate_refbuf(RefBufConfig())
+inamp = simulate_inamp(InAmpConfig())
 ```
 
 Exported symbols are listed in [`src/opamp_model/__init__.py`](src/opamp_model/__init__.py). Configuration dataclasses live in [`src/opamp_model/config.py`](src/opamp_model/config.py).
@@ -192,7 +202,9 @@ Exported symbols are listed in [`src/opamp_model/__init__.py`](src/opamp_model/_
 | `scripts/run_thd.py` | Coherent transient THD / HD2 / HD3 |
 | `scripts/run_tia_ac.py` | Transimpedance amplifier (TIA) closed-loop AC |
 | `scripts/run_gm_ac.py` | Transconductance (Gm) closed-loop AC |
-| `scripts/run_all_simulations.sh` | Batch all nine benches across all available engines |
+| `scripts/run_refbuf.py` | SAR ADC Reference Buffer (`Zout(f)` inductive peaking + kickback recovery) |
+| `scripts/run_inamp.py` | 3-opamp InAmp / PGA (AC, CMRR, dual-stage noise, gain-switch settling) |
+| `scripts/run_all_simulations.sh` | Batch all eleven benches across all available engines |
 | `scripts/write_engine_report.py` | Aggregate `REPORT.md` for an engine |
 | `scripts/compare_engines.py` | Cross-engine spread check on `opamp_metrics.json` |
 | `scripts/check_independence.sh` | Guard against legacy repo imports |
@@ -216,7 +228,7 @@ Shared CLI flags: `--simulator {python,ngspice,spectre}`, `--output-dir`, `--ide
 
 ### Compare engines
 
-After running benches for each engine, check peer spread against compare limits (14 checked metrics: A0 `0.1 dB`, GBW `2%`, AC peaking `0.5 dB`, phase margin `2°`, PSRR / PSRR HF `1 dB`, integrated noise RMS `2%`, slew +/− `2%`, THD `1 dB`, TIA Zt & BW `2%`, gm & Gm BW `2%`):
+After running benches for each engine, check peer spread against compare limits (25 checked metrics: 14 op-amp/TIA/Gm + 5 Reference Buffer + 6 InAmp/PGA):
 
 ```bash
 ./scripts/run_all_simulations.sh --skip-missing
@@ -227,28 +239,39 @@ Optional reference column from `docs/golden_metrics.yaml` (not used for pass/fai
 
 ## Simulation results
 
-Measured three-engine comparison across **Python**, **ngspice**, and **Cadence Spectre** (with `veriloga/configurable_opamp.va`, `configurable_tia.va`, and `configurable_gm.va`) generated by `./scripts/run_all_simulations.sh` and `scripts/compare_engines.py` (`outputs/COMPARE_REPORT.md`). All **14/14** tolerance-checked cross-engine metrics pass within peer limits.
+Measured three-engine comparison across **Python**, **ngspice**, and **Cadence Spectre** (with `veriloga/configurable_opamp.va`, `configurable_tia.va`, `configurable_gm.va`, `configurable_refbuf.va`, and `configurable_inamp.va`) generated by `./scripts/run_all_simulations.sh` and `scripts/compare_engines.py` (`outputs/COMPARE_REPORT.md`). All **25/25** tolerance-checked cross-engine metrics pass within peer limits.
 
 ### Three-engine parity table (`outputs/COMPARE_REPORT.md`)
 
 | Metric | Python | ngspice | Spectre | Ref | Spread | Limit | Status |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| A0 (dB) | 80 | 80 | 80.0001 | 80 | `0.0001373 dB` | `0.1 dB` | ok |
-| GBW (Hz) | 10 M | 10 M | 10.0002 M | 10 M | `0.001778%` | `2%` | ok |
-| AC peaking (dB) | 0.0095591 | 0.00955912 | 0.00957389 | — | `1.479e-05 dB` | `0.5 dB` | ok |
-| Phase margin (°) | 90.0057 | 90.0057 | 90.0057 | 90 | `9.139e-06°` | `2°` | ok |
-| CMRR (dB) | 90 | 90 | 90.0001 | 90 | `0.0001373 dB` | — | — |
+| A0 (dB) | 80 | 80 | 80 | 80 | `4.294e-08 dB` | `0.1 dB` | ok |
+| GBW (Hz) | 10 M | 10 M | 10 M | 10 M | `5.921e-11%` | `2%` | ok |
+| AC peaking (dB) | 0.0095591 | 0.00955912 | 0.0095591 | — | `1.522e-08 dB` | `0.5 dB` | ok |
+| Phase margin (°) | 90.0057 | 90.0057 | 90.0057 | 90 | `1.836e-07°` | `2°` | ok |
+| CMRR (dB) | 90 | 90 | 90 | 90 | `0 dB` | — | — |
 | PSRR (dB) | 79.9996 | 79.9996 | 79.9996 | 80 | `1.086e-08 dB` | `1 dB` | ok |
 | PSRR (HF) (dB) | 39.9996 | 39.9996 | 39.9996 | — | `1.129e-08 dB` | `1 dB` | ok |
 | Integrated noise RMS (V) | `0.00238848` | `0.00238848` | `0.00238848` | — | `1.209e-05%` | `2%` | ok |
 | Slew (+) (V/s) | `9.99109e+06` | `9.99832e+06` | `9.99234e+06` | `1e+07` | `0.07233%` | `2%` | ok |
 | Slew (−) (V/s) | `-9.03233e+06` | `-8.98462e+06` | `-8.98464e+06` | `-1e+07` | `0.5296%` | `2%` | ok |
-| THD (dB) | -46.0189 | -45.1847 | -46.0669 | — | `0.8822 dB` | `1 dB` | ok |
+| THD (dB) | -46.0189 | -46.0221 | -46.0669 | — | `0.04797 dB` | `1 dB` | ok |
 | TIA Zt (DC) (Ω) | 99990 | 99990 | 99990 | — | `5.253e-07%` | `2%` | ok |
 | TIA BW (−3 dB) (Hz) | 5.54231 M | 5.54231 M | 5.54231 M | — | `1.472e-07%` | `2%` | ok |
 | gm (DC) (S) | 0.001 | 0.001 | 0.001 | — | `4.935e-10%` | `2%` | ok |
 | Gm gain (DC) (dB) | 60 | 60 | 60 | — | `4.286e-11 dB` | — | — |
 | Gm BW (−3 dB) (Hz) | 317.566 k | 317.566 k | 317.566 k | — | `1.065e-07%` | `2%` | ok |
+| RefBuf Zout (DC) (Ω) | `0.0049995` | `0.0049995` | `0.0049995` | — | `1.824e-07%` | `2%` | ok |
+| RefBuf Zout (peak) (Ω) | `6.32542` | `6.32542` | `6.32542` | — | `2.713e-07%` | `2%` | ok |
+| RefBuf Zout peak f (Hz) | `501.187 k` | `501.187 k` | `501.187 k` | — | `7.437e-08%` | `2%` | ok |
+| RefBuf kickback droop (V) | `0.0011396` | `0.00113964` | `0.0011435` | — | `0.3415%` | `2%` | ok |
+| RefBuf settle (16b) (s) | `2.81453e-06` | `2.81458e-06` | `2.8139e-06` | — | `0.02414%` | `2%` | ok |
+| InAmp Gain (DC) (dB) | `19.9991` | `19.9991` | `19.9991` | — | `4.554e-08 dB` | `0.1 dB` | ok |
+| InAmp BW (−3 dB) (Hz) | `960.899 k` | `960.899 k` | `960.899 k` | — | `3.119e-07%` | `2%` | ok |
+| InAmp CMRR (DC) (dB) | `99.9991` | `99.9991` | `99.9991` | — | `1.289e-06 dB` | `1 dB` | ok |
+| InAmp CMRR (HF) (dB) | `59.9555` | `59.9555` | `59.9555` | — | `1.41e-08 dB` | `1 dB` | ok |
+| InAmp Noise RMS (V) | `0.000219696` | `0.000219696` | `0.000219696` | — | `1.743e-05%` | `2%` | ok |
+| InAmp gain-switch t (s) | `1.46812e-05` | `1.46778e-05` | `1.46762e-05` | — | `0.03366%` | `2%` | ok |
 
 Additional scalar highlights (`outputs/python/opamp_metrics.json`):
 - **Impedance (1 Hz):** `zin_ohm = 157.2 GΩ`, `zout_ohm = 100 Ω`
@@ -322,16 +345,41 @@ Additional scalar highlights (`outputs/python/opamp_metrics.json`):
 
 ![Gm Phase](outputs/python/gm_ac_bode_phase.svg)
 
+#### Reference Buffer Closed-Loop `Zout(f)` (Inductive Peaking)
+
+![Reference Buffer Zout](outputs/python/refbuf_zout.svg)
+
+#### Reference Buffer SAR Kickback Recovery (`0.5 LSB @ 16-bit`)
+
+![Reference Buffer Kickback](outputs/python/refbuf_kickback.svg)
+
+#### InAmp / PGA Closed-Loop Differential Bode
+
+![InAmp Bode](outputs/python/inamp_ac_bode.svg)
+
+#### InAmp / PGA CMRR vs Frequency & Gain
+
+![InAmp CMRR](outputs/python/inamp_cmrr.svg)
+
+#### InAmp / PGA Dual-Stage RTI Noise Spectrum
+
+![InAmp Noise](outputs/python/inamp_noise.svg)
+
+#### InAmp / PGA Gain-Switch Settling Transient
+
+![InAmp Gain-Switch](outputs/python/inamp_gain_switch.svg)
+
 ## Metrics and outputs
 
 Each engine directory under `outputs/<engine>/` accumulates metrics across benches:
 
 | File | Content |
 | --- | --- |
-| `opamp_metrics.json` | Merged scalars: `ac`, `stb`, `impedance`, `cmrr_psrr`, `noise`, `large_signal`, `tia`, `gm` |
+| `opamp_metrics.json` | Merged scalars: `ac`, `stb`, `impedance`, `cmrr_psrr`, `noise`, `large_signal`, `tia`, `gm`, `refbuf`, `inamp` |
 | `AC_REPORT.md`, `STB_REPORT.md`, `NOISE_REPORT.md`, `PSRR_REPORT.md`, `AC_COMP_REPORT.md` | Small-signal & noise bench reports + SVGs |
 | `SLEW_REPORT.md`, `THD_REPORT.md` | Large-signal transient bench reports (all 3 engines) |
 | `TIA_REPORT.md`, `GM_AC_REPORT.md` | TIA and Gm AC bench reports (all 3 engines) |
+| `REFBUF_REPORT.md`, `INAMP_REPORT.md` | Reference Buffer and InAmp/PGA bench reports (all 3 engines) |
 | `REPORT.md` | Index of bench reports and standalone SVG gallery |
 | `*.csv`, `*.svg` | Sweep data (gitignored) and standalone SVGs |
 | `logs/` | Simulation logs, rendered netlists, Verilog-A copies (gitignored) |
@@ -352,13 +400,15 @@ opamp-model/
 │   ├── metrics_catalog.md   # Metric names and status
 │   └── golden_metrics.yaml  # Optional reference targets
 ├── veriloga/
-│   ├── configurable_opamp.va # 43-param P0/P1/P2 voltage op-amp macromodel
-│   ├── configurable_tia.va   # Inverting TIA macromodel (iin -> inn, Rf||Cf, FP2/FP3/FZ)
-│   └── configurable_gm.va    # Transconductance (Gm/OTA) macromodel
-├── src/opamp_model/         # Python package
+│   ├── configurable_opamp.va  # 43-param P0/P1/P2 voltage op-amp macromodel
+│   ├── configurable_tia.va    # Inverting TIA macromodel (iin -> inn, Rf||Cf, FP2/FP3/FZ)
+│   ├── configurable_gm.va     # Transconductance (Gm/OTA) macromodel
+│   ├── configurable_refbuf.va # SAR ADC Reference Buffer (Zout peaking & kickback)
+│   └── configurable_inamp.va  # 3-opamp InAmp / PGA (AD620 gain, CMRR, dual noise, switch)
+├── src/opamp_model/           # Python package
 ├── testbench/
-│   ├── ngspice/             # 9 SPICE netlists
-│   └── spectre/             # 10 Spectre decks
+│   ├── ngspice/               # 15 SPICE netlists
+│   └── spectre/               # 16 Spectre decks
 ├── scripts/                 # Install, benches, batch runner, comparison
 ├── tests/                   # pytest suite
 └── outputs/                 # Generated reports, SVGs, and JSON metrics (sim caches ignored)

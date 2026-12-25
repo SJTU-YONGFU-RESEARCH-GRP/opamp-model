@@ -262,5 +262,99 @@
       "status": "reported",
       "source": "spectre_psf"
     }
+  },
+  "refbuf": {
+    "zout_dc_ohm": {
+      "value": 0.004999502549764338,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "zout_peak_ohm": {
+      "value": 6.325419326539104,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "zout_peak_freq_hz": {
+      "value": 501187.2336272742,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "peaking_db": {
+      "value": 16.192441460546622,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "droop_peak_v": {
+      "value": 0.0011435000736912393,
+      "unit": "V",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "settling_time_s": {
+      "value": 2.81390149976978e-06,
+      "unit": "s",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    },
+    "lsb_error_band_v": {
+      "value": 1.9073486328125e-05,
+      "unit": "V",
+      "status": "param",
+      "source": "RefBufConfig"
+    }
+  },
+  "inamp": {
+    "gain_dc_v_per_v": {
+      "value": 9.99900009998298,
+      "unit": "V/V",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "gain_dc_db": {
+      "value": 19.99913145445665,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "bandwidth_hz": {
+      "value": 960899.4652936296,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "cmrr_dc_db": {
+      "value": 99.99912711143743,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "cmrr_hf_db": {
+      "value": 59.95549208590493,
+      "unit": "dB",
+      "status": "reported",
+      "source": "spectre_psf"
+    },
+    "en_rti_1khz_v_per_sqrt_hz": {
+      "value": 1.1459054493891294e-08,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "spectre_noise_psf"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.00021969598702423787,
+      "unit": "V",
+      "status": "reported",
+      "source": "spectre_noise_psf"
+    },
+    "switch_settling_time_s": {
+      "value": 1.4676243523911709e-05,
+      "unit": "s",
+      "status": "reported",
+      "source": "spectre_tran_psf"
+    }
   }
 }

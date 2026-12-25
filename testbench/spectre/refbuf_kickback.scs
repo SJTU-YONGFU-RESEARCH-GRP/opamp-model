@@ -1,0 +1,52 @@
+// Reference Buffer SAR ADC kickback recovery — Cadence Spectre + configurable_refbuf.va.
+//
+// Sinks capacitive-DAC charge-injection pulse (or load step) IKICK from vout to gnd
+// and captures droop and N-bit settling recovery waveform.
+
+simulator lang=spectre
+
+ahdl_include "./veriloga/configurable_refbuf.va"
+
+parameters vdd_v=5.0
+parameters vss_v=0.0
+parameters vref_v=2.5
+parameters a0_db=80
+parameters gbw_hz=10Meg
+parameters fp2_hz=0
+parameters rout_ol_ohm=50
+parameters cload_f=100n
+parameters esr_ohm=1
+parameters vos_v=0
+parameters vos_tc_v_per_c=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
+parameters temp_c=25
+parameters slew_vps=0
+parameters isc_a=0
+parameters i_peak=1m
+parameters t_delay=100n
+parameters t_edge=1n
+parameters t_pw=19n
+parameters t_per=1
+parameters tstep=5n
+parameters tstop=15u
+
+opts options temp=temp_c
+
+VDD (vdd 0) vsource dc=vdd_v
+VSS (vss 0) vsource dc=vss_v
+VREF (vref_in 0) vsource dc=vref_v type=dc
+IKICK (vout 0) isource type=pulse val0=0 val1=i_peak delay=t_delay rise=t_edge fall=t_edge width=t_pw period=t_per
+
+XBUF (vref_in vout vdd vss) configurable_refbuf \
+    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz ROUT_OL_OHM=rout_ol_ohm \
+    CLOAD_F=cload_f ESR_OHM=esr_ohm ENABLE_INTERNAL_LOAD=0 \
+    VOS_V=vos_v VOS_TC_V_PER_C=vos_tc_v_per_c \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
+    SR_V_PER_S=slew_vps ISC_A=isc_a \
+    PSRR_DB=0 ENABLE_NOISE=0
+
+PLACEHOLDER_LOAD_BLOCK
+
+save vout
+tran tran stop=tstop maxstep=tstep

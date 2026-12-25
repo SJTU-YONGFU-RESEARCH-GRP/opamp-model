@@ -1,7 +1,7 @@
 # AC open-loop bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 14:17:00 UTC
+- **Generated:** 2026-12-25 11:47:54 UTC
 - **Noise model:** enabled
 
 ### Macromodel parameters
@@ -84,9 +84,9 @@
 | --- | --- | --- | --- |
 | `slew_pos_vps` | 9.99832e+06 | V/s | reported |
 | `slew_neg_vps` | -8.98462e+06 | V/s | reported |
-| `thd_db` | -45.1847 | dB | reported |
-| `hd2_db` | -45.1882 | dB | reported |
-| `hd3_db` | -87.1301 | dB | reported |
+| `thd_db` | -46.0221 | dB | reported |
+| `hd2_db` | -46.0382 | dB | reported |
+| `hd3_db` | -71.1309 | dB | reported |
 
 
 ## Artifacts

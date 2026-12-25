@@ -6,8 +6,10 @@ import argparse
 
 from opamp_model.config import (
     GmConfig,
+    InAmpConfig,
     OpampConfig,
     OpampNoiseConfig,
+    RefBufConfig,
     TiaConfig,
 )
 
@@ -298,5 +300,132 @@ def build_gm_config(args: argparse.Namespace) -> GmConfig:
         gm_s=getattr(args, "gm_s", 1.0e-3),
         rout_ohm=getattr(args, "gm_rout_ohm", 1.0e6),
         cout_f=getattr(args, "gm_cout_f", 500.0e-15),
+    )
+
+
+def add_refbuf_args(parser: argparse.ArgumentParser) -> None:
+    """Register SAR ADC Reference Buffer macromodel arguments."""
+    parser.add_argument("--vref-v", type=float, default=2.5, help="Reference voltage (V).")
+    parser.add_argument("--a0-db", type=float, default=80.0, help="Open-loop DC gain (dB).")
+    parser.add_argument("--gbw-hz", type=float, default=10.0e6, help="Open-loop GBW (Hz).")
+    parser.add_argument("--fp2-hz", type=float, default=0.0, help="Second pole (Hz; 0 disables).")
+    parser.add_argument(
+        "--rout-ol-ohm",
+        type=float,
+        default=50.0,
+        help="Open-loop series output resistance (ohm).",
+    )
+    parser.add_argument("--cload-f", type=float, default=100.0e-9, help="Decoupling cap (F).")
+    parser.add_argument("--esr-ohm", type=float, default=1.0, help="Decoupling cap ESR (ohm).")
+    parser.add_argument("--slew-vps", type=float, default=0.0, help="Slew rate limit (V/s; 0=off).")
+    parser.add_argument("--isc-a", type=float, default=0.0, help="Output current limit (A; 0=off).")
+    parser.add_argument("--q-kick-c", type=float, default=20.0e-12, help="SAR kickback charge (C).")
+    parser.add_argument("--t-kick-s", type=float, default=20.0e-9, help="Kickback pulse width (s).")
+    parser.add_argument(
+        "--kick-mode",
+        choices=("pulse", "step"),
+        default="pulse",
+        help="Kickback stimulus type (pulse charge injection or load step).",
+    )
+    parser.add_argument("--kick-step-a", type=float, default=1.0e-3, help="Step load current (A).")
+    parser.add_argument("--adc-bits", type=int, default=16, help="SAR ADC resolution (bits).")
+    parser.add_argument("--lsb-tol", type=float, default=0.5, help="Settling tolerance (LSBs).")
+    parser.add_argument("--duration-s", type=float, default=15.0e-6, help="TRAN duration (s).")
+    parser.add_argument("--dt-s", type=float, default=5.0e-9, help="TRAN timestep (s).")
+
+
+def build_refbuf_config(args: argparse.Namespace) -> RefBufConfig:
+    """Build ``RefBufConfig`` from parsed CLI arguments."""
+    return RefBufConfig(
+        vref_v=args.vref_v,
+        a0_db=args.a0_db,
+        gbw_hz=args.gbw_hz,
+        fp2_hz=args.fp2_hz,
+        rout_ol_ohm=args.rout_ol_ohm,
+        cload_f=args.cload_f,
+        esr_ohm=args.esr_ohm,
+        slew_vps=args.slew_vps,
+        isc_a=args.isc_a,
+        q_kick_c=args.q_kick_c,
+        t_kick_s=args.t_kick_s,
+        kick_mode=args.kick_mode,
+        kick_step_a=args.kick_step_a,
+        adc_bits=args.adc_bits,
+        lsb_tol=args.lsb_tol,
+        duration_s=args.duration_s,
+        dt_s=args.dt_s,
+    )
+
+
+def add_inamp_args(parser: argparse.ArgumentParser) -> None:
+    """Register 3-opamp Instrumentation Amplifier / PGA arguments."""
+    parser.add_argument(
+        "--rf-ohm",
+        type=float,
+        default=24.7e3,
+        help="Internal RF (ohm; AD620=24.7k).",
+    )
+    parser.add_argument(
+        "--rg-ohm",
+        type=float,
+        default=49.4e3 / 9.0,
+        help="External gain resistor RG (ohm; G=1+2*RF/RG).",
+    )
+    parser.add_argument(
+        "--gain-code",
+        type=int,
+        default=0,
+        help="Programmable PGA code (0=external RG, 1..8=G of 1/2/5/10/20/50/100/1000).",
+    )
+    parser.add_argument("--gain-err-pct", type=float, default=0.0, help="Gain error (%%).")
+    parser.add_argument(
+        "--gain-tc-ppm-per-c",
+        type=float,
+        default=0.0,
+        help="Gain temp drift (ppm/C).",
+    )
+    parser.add_argument("--enable-temp-drift", action="store_true", help="Enable temp drift.")
+    parser.add_argument("--temp-c", type=float, default=25.0, help="Simulation temperature (C).")
+    parser.add_argument("--a0-db", type=float, default=100.0, help="Stage-1 opamp A0 (dB).")
+    parser.add_argument("--gbw-hz", type=float, default=10.0e6, help="Stage-1 opamp GBW (Hz).")
+    parser.add_argument("--stage2-bw-hz", type=float, default=5.0e6, help="Stage-2 pole (Hz).")
+    parser.add_argument("--cmrr-g1-db", type=float, default=80.0, help="CMRR at G=1 (dB).")
+    parser.add_argument("--cmrr-max-db", type=float, default=0.0, help="CMRR ceiling (dB; 0=off).")
+    parser.add_argument("--cmrr-pole-hz", type=float, default=1.0e3, help="CMRR corner pole (Hz).")
+    parser.add_argument("--rsource-ohm", type=float, default=0.0, help="Source R per pin (ohm).")
+    parser.add_argument("--rcm-mismatch-pct", type=float, default=0.0, help="CM R mismatch (%%).")
+    parser.add_argument("--ccm-mismatch-pct", type=float, default=0.0, help="CM C mismatch (%%).")
+    parser.add_argument("--g-switch-init", type=float, default=10.0, help="Initial PGA gain.")
+    parser.add_argument("--g-switch-final", type=float, default=100.0, help="Final PGA gain.")
+
+
+def build_inamp_config(args: argparse.Namespace) -> InAmpConfig:
+    """Build ``InAmpConfig`` from parsed CLI arguments."""
+    ideal = bool(getattr(args, "ideal", False))
+    return InAmpConfig(
+        rf_ohm=args.rf_ohm,
+        rg_ohm=args.rg_ohm,
+        gain_code=args.gain_code,
+        gain_err_pct=0.0 if ideal else args.gain_err_pct,
+        gain_tc_ppm_per_c=0.0 if ideal else args.gain_tc_ppm_per_c,
+        enable_temp_drift=bool(args.enable_temp_drift) and not ideal,
+        temp_c=args.temp_c,
+        a0_db=args.a0_db,
+        gbw_hz=args.gbw_hz,
+        stage2_bw_hz=args.stage2_bw_hz,
+        cmrr_g1_db=args.cmrr_g1_db,
+        cmrr_max_db=args.cmrr_max_db,
+        cmrr_pole_hz=args.cmrr_pole_hz,
+        rsource_ohm=args.rsource_ohm,
+        rcm_mismatch_pct=0.0 if ideal else args.rcm_mismatch_pct,
+        ccm_mismatch_pct=0.0 if ideal else args.ccm_mismatch_pct,
+        en_in_white_v_per_sqrt_hz=0.0 if ideal else 9.0e-9,
+        en_in_flicker_1hz_v_per_sqrt_hz=0.0 if ideal else 30.0e-9,
+        en_out_white_v_per_sqrt_hz=0.0 if ideal else 70.0e-9,
+        en_out_flicker_1hz_v_per_sqrt_hz=0.0 if ideal else 200.0e-9,
+        in_white_a_per_sqrt_hz=0.0 if ideal else 0.1e-12,
+        in_flicker_1hz_a_per_sqrt_hz=0.0 if ideal else 0.5e-12,
+        g_switch_init=args.g_switch_init,
+        g_switch_final=args.g_switch_final,
     )
 

@@ -48,6 +48,8 @@ def archive_veriloga_artifacts(repo_root: Path, output_dir: Path) -> Path:
         repo_root / "veriloga/configurable_opamp.va",
         repo_root / "veriloga/configurable_tia.va",
         repo_root / "veriloga/configurable_gm.va",
+        repo_root / "veriloga/configurable_refbuf.va",
+        repo_root / "veriloga/configurable_inamp.va",
     ]
     for src in sources:
         if src.is_file():

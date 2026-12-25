@@ -1,0 +1,58 @@
+// 3-Opamp Instrumentation Amplifier / PGA gain-switch transient — Cadence Spectre + configurable_inamp.va.
+
+simulator lang=spectre
+
+ahdl_include "./veriloga/configurable_inamp.va"
+
+parameters vdd_v=5.0
+parameters vss_v=-5.0
+parameters vref_v=0.0
+parameters vdiff_p=5m
+parameters vdiff_n=-5m
+parameters rf_ohm=24.7k
+parameters gain_err_pct=0
+parameters gain_tc_ppm_per_c=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
+parameters temp_c=25
+parameters a0_db=100
+parameters gbw_hz=10Meg
+parameters stage2_bw_hz=5Meg
+parameters vos_in_v=0
+parameters vos_in_tc_v_per_c=0
+parameters vos_out_v=0
+parameters vos_out_tc_v_per_c=0
+parameters g_rg_init=1.821862348178e-4
+parameters g_rg_delta=1.821862348178e-3
+parameters t_sw=1u
+parameters t_edge=10n
+parameters t_pw=1
+parameters t_per=2
+parameters tstep=10n
+parameters tstop=20u
+parameters rout_ohm=50
+
+opts options temp=temp_c
+
+VDD (vdd 0) vsource dc=vdd_v
+VSS (vss 0) vsource dc=vss_v
+VREF (ref 0) vsource dc=vref_v type=dc
+VINP (inp 0) vsource dc=vdiff_p type=dc
+VINN (inn 0) vsource dc=vdiff_n type=dc
+VCTRL (ctrl 0) vsource type=pulse val0=0 val1=1 delay=t_sw rise=t_edge fall=t_edge width=t_pw period=t_per
+
+XINA (inp inn ref rg1 rg2 out vdd vss) configurable_inamp \
+    RF_OHM=rf_ohm GAIN_CODE=0 \
+    GAIN_ERR_PCT=gain_err_pct GAIN_TC_PPM_PER_C=gain_tc_ppm_per_c \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
+    A0_DB=a0_db GBW_HZ=gbw_hz STAGE2_BW_HZ=stage2_bw_hz \
+    CMRR_G1_DB=200 CMRR_MAX_DB=0 CMRR_POLE_HZ=0 \
+    VOS_IN_V=vos_in_v VOS_IN_TC_V_PER_C=vos_in_tc_v_per_c \
+    VOS_OUT_V=vos_out_v VOS_OUT_TC_V_PER_C=vos_out_tc_v_per_c \
+    ROUT_OHM=rout_ohm COUT_F=0 ENABLE_INTERNAL_ROUT=0 ENABLE_NOISE=0
+
+B_rg (rg1 rg2) bsource i=v(rg1,rg2)*(g_rg_init + g_rg_delta*v(ctrl))
+ROUT (out 0) resistor r=rout_ohm
+
+save out
+tran tran stop=tstop maxstep=tstep

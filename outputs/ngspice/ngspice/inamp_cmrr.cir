@@ -1,0 +1,77 @@
+* 3-Opamp Instrumentation Amplifier / PGA common-mode AC — ngspice macromodel.
+*
+* Drives src_p and src_n with identical unit AC common-mode stimulus (AC 1).
+* Captures both intrinsic Stage-1/Stage-2 CMRR scaling with G and input-impedance mismatch.
+
+.param rf_ohm=24700
+.param gain_err_mult=1
+.param c_dom=1e-09
+.param gm1=0.0628318530718
+.param r_p1=1591549.43092
+.param cmrr_g1_inv=0.0001
+.param cmrr_max_inv=0
+.param rout_ohm=50
+.param cout_f=2e-12
+.param f_start=1
+.param f_stop=100000000
+.param dec=10
+
+VREF ref 0 DC 0
+VS_CM src_cm 0 DC 0 AC 1
+E_sp src_p 0 src_cm 0 1
+E_sn src_n 0 src_cm 0 1
+
+E_rsp inp 0 src_p 0 1
+E_rsn inn 0 src_n 0 1
+R_ID inp inn 10000000000
+C_ID inp inn 2e-12
+R_CMP inp 0 10000000000
+R_CMN inn 0 10000000000
+C_CMP inp 0 2e-12
+C_CMN inn 0 2e-12
+
+* Common-mode average and lead-lag CMRR filter
+E_cm1 n_cm_mid 0 inp 0 0.5
+E_cm2 n_cm_in n_cm_mid inn 0 0.5
+R_cmhf n_cm_in n_cmhf 159.154943092
+C_cmhf n_cmhf 0 1e-12
+E_cmzbuf n_cmz 0 n_cmhf 0 1
+R_cmz n_cmz n_cmsum 1000
+C_cmz n_cmz n_cmsum 1.59154943092e-07
+V_cmsense n_cmsum 0 DC 0
+H_cmout n_cmfilt 0 V_cmsense 1000
+
+* Stage 1
+E_a1_in inp_eff inp n_cmfilt 0 {cmrr_max_inv}
+G_a1 0 n_a1_dom inp_eff rg1 {gm1}
+R_a1 n_a1_dom 0 {r_p1}
+C_a1 n_a1_dom 0 {c_dom}
+E_a1 n_a1 0 n_a1_dom 0 1
+
+G_a2 0 n_a2_dom inn rg2 {gm1}
+R_a2 n_a2_dom 0 {r_p1}
+C_a2 n_a2_dom 0 {c_dom}
+E_a2 n_a2 0 n_a2_dom 0 1
+
+RF1 n_a1 rg1 {rf_ohm}
+RF2 n_a2 rg2 {rf_ohm}
+RG rg1 rg2 5488.88888889
+
+* Stage 2
+E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
+E_s2_cm n_s2_c n_s2_d n_cmfilt 0 {cmrr_g1_inv}
+E_s2_ref n_s2_in n_s2_c ref 0 1
+R_s2 n_s2_in n_s2_p 31.8309886184
+C_s2 n_s2_p 0 1e-09
+E_out out 0 n_s2_p 0 1
+ROUT out 0 {rout_ohm}
+COUT out 0 {cout_f}
+
+.ac dec {dec} {f_start} {f_stop}
+.control
+run
+set wr_singlescale
+wrdata inamp_cm.raw frequency vdb(out) vp(out)
+.endc
+
+.end

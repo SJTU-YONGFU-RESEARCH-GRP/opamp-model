@@ -1,0 +1,167 @@
+// Configurable SAR ADC Reference Buffer macromodel (v0.5.0).
+//
+// Models a unity-gain reference buffer with:
+// - Dominant-pole + optional 2nd-pole open-loop core (A0_DB, GBW_HZ, FP2_HZ)
+// - Series open-loop output resistance ROUT_OL_OHM -> inductive closed-loop
+//   Zout(s) = ROUT_OL_OHM / (1 + A(s)) peaking against external or internal Cload + ESR
+// - SAR capacitive-DAC kickback recovery with optional slew limit (SR_V_PER_S)
+//   and smooth tanh output current limit (ISC_A)
+// - DC offset + live temperature drift, optional PSRR, IQ_A, and input voltage noise
+//
+// Uses explicit RC state nodes (C_dom = 1 nF) for identical DC, AC, noise, and
+// transient behavior across Cadence Spectre, ngspice, and Python.
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+(* instance_parameter_list = {
+    A0_DB, GBW_HZ, FP2_HZ, ROUT_OL_OHM,
+    CLOAD_F, ESR_OHM, ENABLE_INTERNAL_LOAD,
+    VOS_V, VOS_TC_V_PER_C, ENABLE_TEMP_DRIFT, TNOM_C,
+    SR_V_PER_S, ISC_A, IQ_A,
+    PSRR_DB, PSRR_POLE_HZ, VDD_NOM_V,
+    EN_WHITE_V_PER_SQRT_HZ, EN_FLICKER_1HZ_V_PER_SQRT_HZ, EN_FLICKER_EF,
+    ENABLE_NOISE
+} *)
+module configurable_refbuf(vref_in, vout, vdd, vss);
+
+    input vref_in, vdd, vss;
+    electrical vref_in, vdd, vss;
+    inout vout;
+    electrical vout;
+
+    electrical n_noi;
+    electrical n_dom;
+    electrical n_p2;
+    electrical n_ps_hf;
+    electrical n_int;
+    electrical n_esr;
+
+    // Small-signal core & output stage
+    parameter real A0_DB = 80.0;
+    parameter real GBW_HZ = 10.0e6;
+    parameter real FP2_HZ = 0.0;
+    parameter real ROUT_OL_OHM = 50.0;
+
+    // Optional internal load (disabled by default; bench supplies external Cload + ESR)
+    parameter real CLOAD_F = 100.0e-9;
+    parameter real ESR_OHM = 1.0;
+    parameter real ENABLE_INTERNAL_LOAD = 0.0;
+
+    // DC precision, temp drift, large-signal limits
+    parameter real VOS_V = 0.0;
+    parameter real VOS_TC_V_PER_C = 0.0;
+    parameter real ENABLE_TEMP_DRIFT = 0.0;
+    parameter real TNOM_C = 25.0;
+    parameter real SR_V_PER_S = 0.0;
+    parameter real ISC_A = 0.0;
+    parameter real IQ_A = 0.0;
+
+    // Optional supply feedthrough (disabled when PSRR_DB <= 0)
+    parameter real PSRR_DB = 0.0;
+    parameter real PSRR_POLE_HZ = 100.0;
+    parameter real VDD_NOM_V = 5.0;
+
+    // Optional input-referred voltage noise
+    parameter real EN_WHITE_V_PER_SQRT_HZ = 0.0;
+    parameter real EN_FLICKER_1HZ_V_PER_SQRT_HZ = 0.0;
+    parameter real EN_FLICKER_EF = 1.0;
+    parameter real ENABLE_NOISE = 0.0;
+
+    real a0_linear, wp, wp2, wp_psrr, wp_hf, psrr_linear;
+    real c_dom, c_hf, gm_dom, v_err, v_sat_sr, i_gm;
+    real temp_c, dt_c, vos_eff;
+    real v_ps, rout_safe, i_out_raw;
+    real en_w_pwr, en_f_pwr;
+
+    analog begin
+        c_dom = 1.0e-9;
+        c_hf = 1.0e-12;
+
+        temp_c = $temperature - 273.15;
+        dt_c = (ENABLE_TEMP_DRIFT != 0.0) ? (temp_c - TNOM_C) : 0.0;
+        vos_eff = VOS_V + VOS_TC_V_PER_C * dt_c;
+
+        a0_linear = pow(10.0, A0_DB / 20.0);
+        if (a0_linear < 1.0)
+            a0_linear = 1.0;
+        wp = 2.0 * `M_PI * GBW_HZ / a0_linear;
+        gm_dom = 2.0 * `M_PI * GBW_HZ;
+        wp2 = (FP2_HZ > 0.0) ? (2.0 * `M_PI * FP2_HZ) : 0.0;
+        wp_hf = 2.0 * `M_PI * 1.0e9;
+
+        // Ground-referenced input-referred voltage noise (0 V DC)
+        if (ENABLE_NOISE != 0.0) begin
+            en_w_pwr = EN_WHITE_V_PER_SQRT_HZ * EN_WHITE_V_PER_SQRT_HZ;
+            en_f_pwr = EN_FLICKER_1HZ_V_PER_SQRT_HZ * EN_FLICKER_1HZ_V_PER_SQRT_HZ;
+            V(n_noi) <+ white_noise(en_w_pwr, "refbuf_en_white")
+                      + flicker_noise(en_f_pwr, EN_FLICKER_EF, "refbuf_en_flicker");
+        end else begin
+            V(n_noi) <+ 0.0;
+        end
+
+        // Dominant-pole unity-feedback error stage (with optional anti-windup slew clamp)
+        v_err = V(vref_in) - V(vout) + vos_eff + V(n_noi);
+        if (SR_V_PER_S > 0.0) begin
+            v_sat_sr = SR_V_PER_S / gm_dom;
+            if (v_sat_sr < 1.0e-6)
+                v_sat_sr = 1.0e-6;
+            i_gm = c_dom * SR_V_PER_S * tanh(v_err / v_sat_sr);
+        end else begin
+            i_gm = c_dom * gm_dom * v_err;
+        end
+        I(n_dom) <+ -i_gm + V(n_dom) * (c_dom * wp) + c_dom * ddt(V(n_dom));
+
+        // Optional second pole
+        if (FP2_HZ > 0.0) begin
+            I(n_p2) <+ (V(n_p2) - V(n_dom)) * (c_dom * wp2) + c_dom * ddt(V(n_p2));
+        end else begin
+            V(n_p2) <+ V(n_dom);
+        end
+
+        // Optional supply feedthrough (zero DC offset at V(vdd) == VDD_NOM_V)
+        if (PSRR_DB > 0.0) begin
+            psrr_linear = pow(10.0, PSRR_DB / 20.0);
+            if (psrr_linear < 1.0)
+                psrr_linear = 1.0;
+            I(n_ps_hf) <+ (V(n_ps_hf) - (V(vdd) - VDD_NOM_V)) * (c_hf * wp_hf)
+                        + c_hf * ddt(V(n_ps_hf));
+            if (PSRR_POLE_HZ > 0.0) begin
+                wp_psrr = 2.0 * `M_PI * PSRR_POLE_HZ;
+                v_ps = (V(n_ps_hf) + ddt(V(n_ps_hf)) / wp_psrr) / psrr_linear;
+            end else begin
+                v_ps = V(n_ps_hf) / psrr_linear;
+            end
+        end else begin
+            V(n_ps_hf) <+ 0.0;
+            v_ps = 0.0;
+        end
+
+        // Internal buffer voltage before open-loop series Rout (creates inductive Zout)
+        V(n_int) <+ V(n_p2) + v_ps;
+
+        rout_safe = (ROUT_OL_OHM > 1.0e-6) ? ROUT_OL_OHM : 1.0e-6;
+        i_out_raw = V(n_int, vout) / rout_safe;
+        if (ISC_A > 0.0)
+            I(n_int, vout) <+ ISC_A * tanh(i_out_raw / ISC_A);
+        else
+            I(n_int, vout) <+ i_out_raw;
+
+        // Optional internal decoupling capacitor + ESR
+        if (ENABLE_INTERNAL_LOAD != 0.0 && CLOAD_F > 0.0) begin
+            if (ESR_OHM > 0.0) begin
+                I(vout, n_esr) <+ V(vout, n_esr) / ESR_OHM;
+                I(n_esr) <+ CLOAD_F * ddt(V(n_esr));
+            end else begin
+                V(n_esr) <+ 0.0;
+                I(vout) <+ CLOAD_F * ddt(V(vout));
+            end
+        end else begin
+            V(n_esr) <+ 0.0;
+        end
+
+        if (IQ_A > 0.0)
+            I(vdd, vss) <+ IQ_A;
+    end
+
+endmodule

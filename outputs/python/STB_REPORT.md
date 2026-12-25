@@ -1,7 +1,7 @@
 # STB / loop-gain bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 14:16:38 UTC
+- **Generated:** 2026-12-25 11:47:11 UTC
 - **Feedback factor β:** 1
 
 ### Macromodel parameters

@@ -1,0 +1,40 @@
+* Reference Buffer SAR ADC kickback transient — ngspice macromodel.
+*
+* Sinks capacitive-DAC charge-injection pulse (or load step) IKICK from vout to gnd
+* and captures droop and N-bit recovery waveform.
+
+.param v_in_dc=2.5
+.param rout_ol_ohm=50
+.param cload_f=1e-07
+.param esr_ohm=1
+.param c_dom=1e-09
+.param gm_dom=0.0628318530718
+.param r_dom=159154.943092
+.param i_peak=0.001
+.param t_delay=1e-07
+.param t_edge=1e-09
+.param t_pw=1.9e-08
+.param t_per=1.000000038
+.param tstep=5e-09
+.param tstop=1.5e-05
+
+VREF vref_in 0 DC {v_in_dc}
+IKICK vout 0 PULSE(0 {i_peak} {t_delay} {t_edge} {t_edge} {t_pw} {t_per})
+
+G_dom 0 n_dom vref_in vout {gm_dom}
+R_dom n_dom 0 {r_dom}
+C_dom n_dom 0 {c_dom}
+* fp2 bypassed
+E_int n_int 0 n_dom 0 1
+R_ol n_int vout {rout_ol_ohm}
+
+R_esr vout n_esr 1
+C_load n_esr 0 1e-07
+
+.tran {tstep} {tstop} 0 {tstep}
+.control
+run
+wrdata refbuf_kickback.raw time v(vout)
+.endc
+
+.end

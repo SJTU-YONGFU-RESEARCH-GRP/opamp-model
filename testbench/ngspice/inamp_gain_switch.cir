@@ -1,0 +1,61 @@
+* 3-Opamp Instrumentation Amplifier / PGA gain-switch transient — ngspice macromodel.
+*
+* Switches gain resistor conductance across (rg1, rg2) from G_init to G_final at t=t_sw
+* via smooth piecewise-linear control voltage V(ctrl) in [0, 1].
+
+.param rf_ohm=24.7k
+.param gain_err_mult=1
+.param c_dom=1n
+.param gm1=PLACEHOLDER_GM1
+.param r_p1=PLACEHOLDER_R_P1
+.param vref_v=PLACEHOLDER_VREF
+.param vdiff_p=PLACEHOLDER_VDIFF_P
+.param vdiff_n=PLACEHOLDER_VDIFF_N
+.param vos_in_eff=PLACEHOLDER_VOS_IN
+.param vos_out_eff=PLACEHOLDER_VOS_OUT
+.param g_rg_init=PLACEHOLDER_G_RG_INIT
+.param g_rg_delta=PLACEHOLDER_G_RG_DELTA
+.param t_sw=PLACEHOLDER_T_SW
+.param t_edge=PLACEHOLDER_T_EDGE
+.param t_pw=PLACEHOLDER_T_PW
+.param t_per=PLACEHOLDER_T_PER
+.param tstep=PLACEHOLDER_TSTEP
+.param tstop=PLACEHOLDER_TSTOP
+.param rout_ohm=50
+
+VREF ref 0 DC {vref_v}
+VINP inp 0 DC {vdiff_p}
+VINN inn 0 DC {vdiff_n}
+VOS_IN inp_eff inp DC {vos_in_eff}
+VCTRL ctrl 0 PULSE(0 1 {t_sw} {t_edge} {t_edge} {t_pw} {t_per})
+
+* Stage 1
+G_a1 0 n_a1_dom inp_eff rg1 {gm1}
+R_a1 n_a1_dom 0 {r_p1}
+C_a1 n_a1_dom 0 {c_dom}
+E_a1 n_a1 0 n_a1_dom 0 1
+
+G_a2 0 n_a2_dom inn rg2 {gm1}
+R_a2 n_a2_dom 0 {r_p1}
+C_a2 n_a2_dom 0 {c_dom}
+E_a2 n_a2 0 n_a2_dom 0 1
+
+RF1 n_a1 rg1 {rf_ohm}
+RF2 n_a2 rg2 {rf_ohm}
+B_rg rg1 rg2 I = V(rg1, rg2) * ({g_rg_init} + {g_rg_delta} * V(ctrl))
+
+* Stage 2
+E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
+E_s2_ref n_s2_r n_s2_d ref 0 1
+VOS_OUT n_s2_in n_s2_r DC {vos_out_eff}
+PLACEHOLDER_S2_POLE_BLOCK
+E_out out 0 PLACEHOLDER_S2_OUT 0 1
+ROUT out 0 {rout_ohm}
+
+.tran {tstep} {tstop} 0 {tstep}
+.control
+run
+wrdata inamp_gain_switch.raw time v(out)
+.endc
+
+.end

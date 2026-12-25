@@ -1,6 +1,6 @@
 # Changelog — `opamp-model`
 
-Current version: **`0.4.0`**
+Current version: **`0.5.0`**
 
 Before committing and pushing any change to `opamp-model`:
 1. Bump `Current version` below and `version` in `pyproject.toml` and `src/opamp_model/__init__.py`.
@@ -9,6 +9,7 @@ Before committing and pushing any change to `opamp-model`:
 
 | Version | Date | Commit | Summary |
 | --- | --- | --- | --- |
+| `0.5.0` | 2026-12-25 | — | Added two Paper 2 Tier-1 amplifier variants with zero-replay 3-engine parity across Python, ngspice, and Cadence Spectre Verilog-A (25/25 tolerance-checked metrics passing): (1) **Reference Buffer** (`veriloga/configurable_refbuf.va`, `src/opamp_model/refbuf.py`, `scripts/run_refbuf.py`, `testbench/{ngspice,spectre}/refbuf_{zout,kickback}.*`) modeling closed-loop `Zout(f)` with inductive peaking under `Cload`/`ESR`, SAR capacitive-DAC kickback charge-injection pulse & step recovery, and N-bit (0.5 LSB @ 16-bit) settling; (2) **3-Opamp InAmp / PGA** (`veriloga/configurable_inamp.va`, `src/opamp_model/inamp.py`, `scripts/run_inamp.py`, `testbench/{ngspice,spectre}/inamp_{ac,cmrr,noise,gain_switch}.*`) with `inp`/`inn`/`ref`/`rg1`/`rg2` + programmable `GAIN_CODE` (1..8), AD620 gain equation `G = 1 + 2*RF/RG`, gain error & live temp drift, gain- & frequency-dependent CMRR, input impedance mismatch, dual-stage input+output voltage/current noise, and PGA gain-switch settling transient. Added hard Spectre timeout (`180 s`) and automatic `*.ahdlSimDB/` cleanup in `run_spectre_netlist`, refreshed `outputs/` + SVGs, and preserved 100% of v0.4.0 op-amp/TIA/Gm parity. |
 | `0.4.0` | 2026-12-23 | — | Full 43-parameter macromodel sync across `OpampConfig`, `OpampNoiseConfig`, CLI helpers, ngspice decks, and Verilog-A (`FP3_HZ`, `CMRR_POLE_HZ`, `–PSRR`, `ZIC`, `SR_NEG_V_PER_S`, internal `ROUT`/`COUT`/`ISC`, live temp drift, current noise `IN_FLICKER_EF`). Native 3-engine parity across all 14/14 checked metrics in `compare_engines.py` (including `AC peaking`, `PSRR (HF)`, `TIA BW`, `Gm BW`): native Spectre VA TIA (`configurable_tia.va` with `iin` + `FP2_HZ`), STB (`stb_loop.{cir,scs}`), `.noise` PSF with unit-metadata detection (`spectre_noise_psf`), and ngspice native thermal `.noise` + swing-clamped slew. Exported `simulate_gm_ac` from `opamp_model`, removed dead stub/duplicate netlists (`*_stub.*`, `testbench/ngspice/gm_ac.cir`), refreshed tracked `outputs/` and all documentation. |
 | `0.3.0` | 2026-12-23 | `32ef543` | Added common-mode input impedance `ZIC` (`RCM_OHM`/`CCM_F`), input offset current `IOS_A`, and negative-supply `–PSRR` (`vss` path) to `veriloga/configurable_opamp.va`. Updated READMEs with repo URL fix, netlist tables, badges, `default`/`ideal` simulation results (`outputs/{default,ideal}/COMPARE_REPORT.md`), and full-width plots. |
 | `0.2.0` | 2026-12-22 | `c0ba9e0` | Enhanced `veriloga/configurable_opamp.va` with P0 (`n_noi` direct ground-referenced voltage noise), P1 (`FP3_HZ`, `VOS_V`, `IB_A`, input current noise, anti-windup slew limiting via `n_dom`, soft rail clamping `VOH_DROP_V`/`VOL_DROP_V`), P2 (`CMRR_POLE_HZ`, `IQ_A`, `THD_A2`/`THD_A3`), and proper PSRR/CMRR zeros. |

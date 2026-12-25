@@ -14,8 +14,10 @@ from opamp_model.config import OpampConfig, OpampNoiseConfig
 from opamp_model.gm import GmAcSimulationResult, GmMetrics
 from opamp_model.impedance import zin_diff
 from opamp_model.impedance import zout as zout_model
+from opamp_model.inamp import InAmpSimulationResult
 from opamp_model.model import AcSimulationResult, NoiseSimulationResult
 from opamp_model.noise import flicker_corner_frequency, flicker_voltage_density
+from opamp_model.refbuf import RefBufSimulationResult
 from opamp_model.tia import TiaMetrics, TiaSimulationResult
 from opamp_model.tran import ThdMetrics, is_thd_ideal
 
@@ -40,7 +42,7 @@ class MetricEntry(TypedDict):
     source: str
 
 
-class OpampMetricsReport(TypedDict):
+class OpampMetricsReport(TypedDict, total=False):
     """Full metrics bundle for JSON export."""
 
     engine: str
@@ -53,6 +55,8 @@ class OpampMetricsReport(TypedDict):
     large_signal: dict[str, MetricEntry]
     tia: dict[str, MetricEntry]
     gm: dict[str, MetricEntry]
+    refbuf: dict[str, MetricEntry]
+    inamp: dict[str, MetricEntry]
 
 
 def _metric(
@@ -400,6 +404,69 @@ def build_gm_metric_entries(
     }
 
 
+def build_refbuf_metric_entries(
+    result: RefBufSimulationResult,
+    *,
+    engine: str = "python",
+) -> dict[str, MetricEntry]:
+    """Map Reference Buffer Zout(f) and SAR kickback results to report entries."""
+    ac_src = _ac_metric_source(engine)
+    tr_src = _tran_metric_source(engine)
+    zm = result["zout"]["metrics"]
+    km = result["kickback"]["metrics"]
+    return {
+        "zout_dc_ohm": _metric(zm["zout_dc_ohm"], unit="ohm", status="reported", source=ac_src),
+        "zout_peak_ohm": _metric(zm["zout_peak_ohm"], unit="ohm", status="reported", source=ac_src),
+        "zout_peak_freq_hz": _metric(
+            zm["zout_peak_freq_hz"], unit="Hz", status="reported", source=ac_src
+        ),
+        "peaking_db": _metric(zm["peaking_db"], unit="dB", status="reported", source=ac_src),
+        "droop_peak_v": _metric(km["droop_peak_v"], unit="V", status="reported", source=tr_src),
+        "settling_time_s": _metric(
+            km["settling_time_s"], unit="s", status="reported", source=tr_src
+        ),
+        "lsb_error_band_v": _metric(
+            km["lsb_error_band_v"], unit="V", status="param", source="RefBufConfig"
+        ),
+    }
+
+
+def build_inamp_metric_entries(
+    result: InAmpSimulationResult,
+    *,
+    engine: str = "python",
+) -> dict[str, MetricEntry]:
+    """Map InAmp AC, CMRR, dual-stage noise, and gain-switch results to report entries."""
+    ac_src = _ac_metric_source(engine)
+    tr_src = _tran_metric_source(engine)
+    noi_src = _noise_metric_source(engine, noise_source=result["noise"].get("source"))
+    am = result["ac"]["metrics"]
+    cm = result["cmrr"]["metrics"]
+    nm = result["noise"]["metrics"]
+    sm = result["gain_switch"]["metrics"]
+    return {
+        "gain_dc_v_per_v": _metric(
+            am["gain_dc_v_per_v"], unit="V/V", status="reported", source=ac_src
+        ),
+        "gain_dc_db": _metric(am["gain_dc_db"], unit="dB", status="reported", source=ac_src),
+        "bandwidth_hz": _metric(am["bandwidth_hz"], unit="Hz", status="reported", source=ac_src),
+        "cmrr_dc_db": _metric(cm["cmrr_dc_db"], unit="dB", status="reported", source=ac_src),
+        "cmrr_hf_db": _metric(cm["cmrr_hf_db"], unit="dB", status="reported", source=ac_src),
+        "en_rti_1khz_v_per_sqrt_hz": _metric(
+            nm["en_rti_1khz_v_per_sqrt_hz"],
+            unit="V/sqrt(Hz)",
+            status="reported",
+            source=noi_src,
+        ),
+        "integrated_noise_rms_v": _metric(
+            nm["integrated_noise_rms_v"], unit="V", status="reported", source=noi_src
+        ),
+        "switch_settling_time_s": _metric(
+            sm["settling_time_s"], unit="s", status="reported", source=tr_src
+        ),
+    }
+
+
 def build_large_signal_entries(
     cfg: OpampConfig,
     *,
@@ -481,6 +548,8 @@ def build_metrics_report(
     slew_neg_measured: float | None = None,
     tia_result: TiaSimulationResult | None = None,
     gm_result: GmAcSimulationResult | None = None,
+    refbuf_result: RefBufSimulationResult | None = None,
+    inamp_result: InAmpSimulationResult | None = None,
 ) -> OpampMetricsReport:
     """Assemble a full metrics report from available simulations and parameters."""
     ac_metrics = ac_result["metrics"] if ac_result else None
@@ -495,6 +564,16 @@ def build_metrics_report(
     gm_entries = (
         build_gm_metric_entries(gm_result["metrics"], engine=engine)
         if gm_result is not None
+        else {}
+    )
+    refbuf_entries = (
+        build_refbuf_metric_entries(refbuf_result, engine=engine)
+        if refbuf_result is not None
+        else {}
+    )
+    inamp_entries = (
+        build_inamp_metric_entries(inamp_result, engine=engine)
+        if inamp_result is not None
         else {}
     )
     return OpampMetricsReport(
@@ -525,6 +604,8 @@ def build_metrics_report(
         ),
         tia=tia_entries,
         gm=gm_entries,
+        refbuf=refbuf_entries,
+        inamp=inamp_entries,
     )
 
 
@@ -560,4 +641,8 @@ def format_metrics_table(report: OpampMetricsReport) -> str:
         section("TIA", report["tia"])
     if report.get("gm"):
         section("Gm", report["gm"])
+    if report.get("refbuf"):
+        section("RefBuf", report["refbuf"])
+    if report.get("inamp"):
+        section("InAmp / PGA", report["inamp"])
     return "\n".join(lines)

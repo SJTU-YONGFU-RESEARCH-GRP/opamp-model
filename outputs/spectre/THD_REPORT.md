@@ -1,7 +1,7 @@
 # THD / large-signal sine bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:19:33 UTC
+- **Generated:** 2026-12-25 11:52:37 UTC
 - **Noise model:** enabled
 - **Sine:** 0.001 V peak @ 1000 Hz
 - **Nonlinearity:** nl_a2=100000, nl_a3=1e+07

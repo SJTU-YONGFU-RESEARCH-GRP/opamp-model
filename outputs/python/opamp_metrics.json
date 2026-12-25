@@ -262,5 +262,99 @@
       "status": "reported",
       "source": "python_macromodel"
     }
+  },
+  "refbuf": {
+    "zout_dc_ohm": {
+      "value": 0.0049995025497600685,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zout_peak_ohm": {
+      "value": 6.32541932653905,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "zout_peak_freq_hz": {
+      "value": 501187.2336272725,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "peaking_db": {
+      "value": 16.192441460546544,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "droop_peak_v": {
+      "value": 0.0011396021525391653,
+      "unit": "V",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "settling_time_s": {
+      "value": 2.8145348092420704e-06,
+      "unit": "s",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "lsb_error_band_v": {
+      "value": 1.9073486328125e-05,
+      "unit": "V",
+      "status": "param",
+      "source": "RefBufConfig"
+    }
+  },
+  "inamp": {
+    "gain_dc_v_per_v": {
+      "value": 9.999000099984801,
+      "unit": "V/V",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "gain_dc_db": {
+      "value": 19.99913145445823,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "bandwidth_hz": {
+      "value": 960899.4652934655,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "cmrr_dc_db": {
+      "value": 99.99912711151575,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "cmrr_hf_db": {
+      "value": 59.95549208590657,
+      "unit": "dB",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "en_rti_1khz_v_per_sqrt_hz": {
+      "value": 1.1459054493892592e-08,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.00021969598702424305,
+      "unit": "V",
+      "status": "reported",
+      "source": "python_macromodel"
+    },
+    "switch_settling_time_s": {
+      "value": 1.4681184605385368e-05,
+      "unit": "s",
+      "status": "reported",
+      "source": "python_macromodel"
+    }
   }
 }

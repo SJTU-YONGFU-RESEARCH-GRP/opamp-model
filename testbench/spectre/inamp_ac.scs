@@ -1,0 +1,62 @@
+// 3-Opamp Instrumentation Amplifier / PGA differential AC — Cadence Spectre + configurable_inamp.va.
+
+simulator lang=spectre
+
+ahdl_include "./veriloga/configurable_inamp.va"
+
+parameters vdd_v=5.0
+parameters vss_v=-5.0
+parameters vref_v=0.0
+parameters rf_ohm=24.7k
+parameters gain_code=0
+parameters gain_err_pct=0
+parameters gain_tc_ppm_per_c=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
+parameters temp_c=25
+parameters a0_db=100
+parameters gbw_hz=10Meg
+parameters stage2_bw_hz=5Meg
+parameters cmrr_g1_db=80
+parameters cmrr_max_db=0
+parameters cmrr_pole_hz=1k
+parameters rin_diff_ohm=10G
+parameters cin_diff_f=2p
+parameters rcm_ohm=10G
+parameters ccm_f=2p
+parameters rcm_mismatch_pct=0
+parameters ccm_mismatch_pct=0
+parameters rout_ohm=50
+parameters cout_f=2p
+parameters f_start=1
+parameters f_stop=100Meg
+parameters dec=10
+
+opts options temp=temp_c
+
+VDD (vdd 0) vsource dc=vdd_v
+VSS (vss 0) vsource dc=vss_v
+VREF (ref 0) vsource dc=vref_v type=dc
+VS_P (src_p 0) vsource dc=0 mag=0.5 phase=0
+VS_N (src_n 0) vsource dc=0 mag=0.5 phase=180
+
+PLACEHOLDER_INPUT_RS_BLOCK
+
+XINA (inp inn ref rg1 rg2 out vdd vss) configurable_inamp \
+    RF_OHM=rf_ohm GAIN_CODE=gain_code \
+    GAIN_ERR_PCT=gain_err_pct GAIN_TC_PPM_PER_C=gain_tc_ppm_per_c \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
+    A0_DB=a0_db GBW_HZ=gbw_hz STAGE2_BW_HZ=stage2_bw_hz \
+    CMRR_G1_DB=cmrr_g1_db CMRR_MAX_DB=cmrr_max_db CMRR_POLE_HZ=cmrr_pole_hz \
+    RIN_DIFF_OHM=rin_diff_ohm CIN_DIFF_F=cin_diff_f \
+    RCM_OHM=rcm_ohm CCM_F=ccm_f \
+    RCM_MISMATCH_PCT=rcm_mismatch_pct CCM_MISMATCH_PCT=ccm_mismatch_pct \
+    ROUT_OHM=rout_ohm COUT_F=cout_f ENABLE_INTERNAL_ROUT=0 ENABLE_NOISE=0
+
+PLACEHOLDER_RG_BLOCK
+
+ROUT (out 0) resistor r=rout_ohm
+COUT (out 0) capacitor c=cout_f
+
+save out
+ac ac start=f_start stop=f_stop dec=dec annotate=status

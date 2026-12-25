@@ -1,7 +1,7 @@
 # Noise bench
 
 - **Engine:** ngspice netlist (`ngspice`)
-- **Generated:** 2026-12-23 14:17:06 UTC
+- **Generated:** 2026-12-25 11:48:02 UTC
 - **Noise model:** enabled
 - **Analysis band:** 1 Hz – 1e+08 Hz
 

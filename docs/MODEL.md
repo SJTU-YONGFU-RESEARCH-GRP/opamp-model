@@ -235,6 +235,8 @@ All engines implement the **same** equations in this document; none is authorita
 | Slew / THD | TRAN macromodel (`tran.py`) | `slew_follower.cir` & `thd_open_loop.cir` (`ngspice_tran_wrdata`) | `slew_follower.scs` & `thd_open_loop.scs` (`spectre_tran_psf`) |
 | TIA AC | `simulate_tia_ac` (`tia.py`) | `run_tia_ac.cir` (`ngspice_wrdata`) | `run_tia_ac.scs` + `configurable_tia.va` (`spectre_psf`) |
 | Gm AC | `simulate_gm_ac` (`gm.py`) | `run_gm_ac.cir` (`ngspice_wrdata`) | `run_gm_ac.scs` + `configurable_gm.va` (`spectre_psf`) |
+| Reference Buffer | `simulate_refbuf` (`refbuf.py`) | `refbuf_zout.cir`, `refbuf_kickback.cir` (`wrdata`) | `refbuf_zout.scs`, `refbuf_kickback.scs` + `configurable_refbuf.va` (PSF) |
+| InAmp / PGA | `simulate_inamp` (`inamp.py`) | `inamp_{ac,cmrr,noise,gain_switch}.cir` (`wrdata` + `.noise`) | `inamp_{ac,cmrr,noise,gain_switch}.scs` + `configurable_inamp.va` (PSF) |
 
 ### Noise engine details
 
@@ -253,18 +255,20 @@ All engines implement the **same** equations in this document; none is authorita
 | Voltage op-amp | [../veriloga/configurable_opamp.va](../veriloga/configurable_opamp.va) | 43-parameter macromodel: 3-pole + zero AC, CMRR + pole, +PSRR / −PSRR, `ZID` + `ZIC`, `VOS`/`IB`/`IOS`/`IQ`, `n_noi` voltage & input current noise, asymmetric anti-windup slew (`SR_V_PER_S`/`SR_NEG_V_PER_S`), soft rail clamp, internal `ROUT`/`COUT`/`ISC`, weak `THD_A2`/`THD_A3`, live temp drift |
 | TIA | [../veriloga/configurable_tia.va](../veriloga/configurable_tia.va) | Inverting transimpedance amplifier with `iin` shorted to `inn`, feedback `RF_OHM \|\| CF_F`, input shunt `RIN_OHM \|\| (CIN_F + CS_F)`, and multi-pole `A0`/`GBW`/`FP2`/`FP3`/`FZ` core |
 | Gm / OTA | [../veriloga/configurable_gm.va](../veriloga/configurable_gm.va) | Transconductance VCCS (`GM_S`) with optional `tanh` saturation (`IMAX_A`), DC bias (`IBIAS_A`), and selectable internal `ROUT_OHM \|\| COUT_F` (`INCLUDE_PARASITICS`) |
+| Reference Buffer | [../veriloga/configurable_refbuf.va](../veriloga/configurable_refbuf.va) | Unity-gain SAR ADC reference buffer (`vref_in`, `vout`, `vdd`, `vss`): dominant + optional 2nd pole, open-loop series `ROUT_OL_OHM` producing inductive closed-loop `Zout(f) = ROUT_OL / (1 + A(s))` peaking under `Cload`/`ESR`, SAR kickback droop & N-bit recovery, optional slew/`ISC`/temp drift/noise |
+| InAmp / PGA | [../veriloga/configurable_inamp.va](../veriloga/configurable_inamp.va) | 3-opamp InAmp/PGA (`inp`, `inn`, `ref`, `rg1`, `rg2`, `out`, `vdd`, `vss`): AD620 gain equation `G = 1 + 2*RF/RG` or programmable `GAIN_CODE` (1..8), gain error & temp drift, CMRR scaling `+20 dB/dec` with `G` up to optional ceiling and rolling off above `CMRR_POLE_HZ`, input impedance mismatch (`RCM`/`CCM`), dual-stage input+output voltage & current noise, and PGA gain-switch transient |
 
 ## Python package
 
 | Area | Module |
 | --- | --- |
-| Configuration | ``src/opamp_model/config.py`` — ``OpampConfig``, ``OpampNoiseConfig``, ``BenchSweepConfig``, ``TiaConfig``, ``GmConfig`` |
+| Configuration | ``src/opamp_model/config.py`` — ``OpampConfig``, ``OpampNoiseConfig``, ``BenchSweepConfig``, ``TiaConfig``, ``GmConfig``, ``RefBufConfig``, ``InAmpConfig`` |
 | Open-loop / loop | ``src/opamp_model/core.py``, ``src/opamp_model/model.py`` |
 | CMRR / PSRR | ``src/opamp_model/cm_ps.py`` |
 | Impedance | ``src/opamp_model/impedance.py`` |
 | Noise | ``src/opamp_model/noise.py``, ``src/opamp_model/noise_analysis.py``, ``src/opamp_model/noise_tran.py`` |
 | TRAN | ``src/opamp_model/tran.py`` |
-| TIA / Gm | ``src/opamp_model/tia.py``, ``src/opamp_model/gm.py`` |
+| TIA / Gm / RefBuf / InAmp | ``src/opamp_model/tia.py``, ``src/opamp_model/gm.py``, ``src/opamp_model/refbuf.py``, ``src/opamp_model/inamp.py`` |
 | Metrics / compare / reports | ``src/opamp_model/metrics.py``, ``src/opamp_model/compare.py``, ``src/opamp_model/report.py`` |
 | ngspice / Spectre | ``src/opamp_model/ngspice_engine.py``, ``src/opamp_model/spectre_engine.py``, ``src/opamp_model/spectre_psf.py`` |
 

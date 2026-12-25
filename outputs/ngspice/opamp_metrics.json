@@ -262,5 +262,99 @@
       "status": "reported",
       "source": "ngspice_wrdata"
     }
+  },
+  "refbuf": {
+    "zout_dc_ohm": {
+      "value": 0.00499950255888143,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "zout_peak_ohm": {
+      "value": 6.32541930937607,
+      "unit": "ohm",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "zout_peak_freq_hz": {
+      "value": 501187.234,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "peaking_db": {
+      "value": 16.192441437,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "droop_peak_v": {
+      "value": 0.0011396399999998863,
+      "unit": "V",
+      "status": "reported",
+      "source": "ngspice_tran_wrdata"
+    },
+    "settling_time_s": {
+      "value": 2.814580969368434e-06,
+      "unit": "s",
+      "status": "reported",
+      "source": "ngspice_tran_wrdata"
+    },
+    "lsb_error_band_v": {
+      "value": 1.9073486328125e-05,
+      "unit": "V",
+      "status": "param",
+      "source": "RefBufConfig"
+    }
+  },
+  "inamp": {
+    "gain_dc_v_per_v": {
+      "value": 9.99900015241146,
+      "unit": "V/V",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "gain_dc_db": {
+      "value": 19.9991315,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "bandwidth_hz": {
+      "value": 960899.4622961394,
+      "unit": "Hz",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "cmrr_dc_db": {
+      "value": 99.9991284,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "cmrr_hf_db": {
+      "value": 59.9554921,
+      "unit": "dB",
+      "status": "reported",
+      "source": "ngspice_wrdata"
+    },
+    "en_rti_1khz_v_per_sqrt_hz": {
+      "value": 1.1459052563460635e-08,
+      "unit": "V/sqrt(Hz)",
+      "status": "reported",
+      "source": "ngspice_native_noise_merge"
+    },
+    "integrated_noise_rms_v": {
+      "value": 0.0002196959487415376,
+      "unit": "V",
+      "status": "reported",
+      "source": "ngspice_native_noise_merge"
+    },
+    "switch_settling_time_s": {
+      "value": 1.4677848077722024e-05,
+      "unit": "s",
+      "status": "reported",
+      "source": "ngspice_tran_wrdata"
+    }
   }
 }

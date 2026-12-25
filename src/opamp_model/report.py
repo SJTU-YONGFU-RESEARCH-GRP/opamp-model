@@ -687,6 +687,10 @@ def preserve_metrics_sections(
         merged["tia"] = previous["tia"]
     if not merged.get("gm") and previous.get("gm"):
         merged["gm"] = previous["gm"]
+    if not merged.get("refbuf") and previous.get("refbuf"):
+        merged["refbuf"] = previous["refbuf"]
+    if not merged.get("inamp") and previous.get("inamp"):
+        merged["inamp"] = previous["inamp"]
     return OpampMetricsReport(**merged)
 
 
@@ -700,6 +704,8 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
     thd_report = output_dir / "THD_REPORT.md"
     tia_report = output_dir / "TIA_REPORT.md"
     gm_report = output_dir / "GM_AC_REPORT.md"
+    refbuf_report = output_dir / "REFBUF_REPORT.md"
+    inamp_report = output_dir / "INAMP_REPORT.md"
     ac_comp_report = output_dir / "AC_COMP_REPORT.md"
     if (
         not ac_report.is_file()
@@ -710,6 +716,8 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
         and not thd_report.is_file()
         and not tia_report.is_file()
         and not gm_report.is_file()
+        and not refbuf_report.is_file()
+        and not inamp_report.is_file()
         and not ac_comp_report.is_file()
     ):
         return None
@@ -753,6 +761,10 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
         lines.append("- [TIA AC](TIA_REPORT.md)")
     if gm_report.is_file():
         lines.append("- [Gm AC](GM_AC_REPORT.md)")
+    if refbuf_report.is_file():
+        lines.append("- [Reference Buffer (Zout + Kickback)](REFBUF_REPORT.md)")
+    if inamp_report.is_file():
+        lines.append("- [Instrumentation Amplifier / PGA](INAMP_REPORT.md)")
     lines.extend(["", "## Figures", ""])
     for name, caption in (
         ("ac_bode.svg", "Open-loop Bode (gain)"),
@@ -778,6 +790,14 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
         ("gm_ac_bode.svg", "Gm loaded AC Bode (gain)"),
         ("gm_ac_bode_phase.svg", "Gm loaded AC Bode (phase)"),
         ("gm_vs_f.svg", "Gm transconductance vs frequency"),
+        ("refbuf_zout.svg", "Reference Buffer closed-loop Zout(f)"),
+        ("refbuf_zout_phase.svg", "Reference Buffer Zout(f) phase"),
+        ("refbuf_kickback.svg", "Reference Buffer SAR kickback recovery"),
+        ("inamp_ac_bode.svg", "InAmp closed-loop differential Bode (gain)"),
+        ("inamp_ac_bode_phase.svg", "InAmp closed-loop differential Bode (phase)"),
+        ("inamp_cmrr.svg", "InAmp CMRR vs frequency & gain"),
+        ("inamp_noise.svg", "InAmp dual-stage RTI noise spectrum"),
+        ("inamp_gain_switch.svg", "InAmp / PGA gain-switch settling transient"),
     ):
         fig = output_dir / name
         if fig.is_file():
@@ -825,6 +845,12 @@ def write_engine_report(output_dir: Path, *, engine: str) -> Path | None:
             "| `thd_waveform.csv` | THD sine waveform |",
             "| `tia_zt.csv` | TIA transimpedance data |",
             "| `gm_ac_bode.csv` | Gm AC Bode & gm data |",
+            "| `refbuf_zout.csv` | Reference Buffer Zout(f) data |",
+            "| `refbuf_kickback.csv` | Reference Buffer SAR kickback waveform |",
+            "| `inamp_ac_bode.csv` | InAmp differential AC Bode data |",
+            "| `inamp_cmrr.csv` | InAmp CMRR vs frequency data |",
+            "| `inamp_noise.csv` | InAmp dual-stage noise spectrum |",
+            "| `inamp_gain_switch.csv` | InAmp / PGA gain-switch transient |",
             "| `logs/` | Simulation logs |",
             "",
         ]

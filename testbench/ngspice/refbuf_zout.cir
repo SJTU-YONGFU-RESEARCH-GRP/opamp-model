@@ -1,0 +1,39 @@
+* Reference Buffer closed-loop Zout(f) — ngspice macromodel.
+*
+* Injects unit AC current ITEST=1 A into vout; |V(vout)| = |Zout_cl(f)| in ohms.
+* Models open-loop dominant pole (+ optional fp2), series Rout_ol -> inductive Zout,
+* and external Cload + ESR resonance peaking.
+
+.param vref_v=2.5
+.param a0_db=80
+.param gbw_hz=10Meg
+.param rout_ol_ohm=50
+.param cload_f=100n
+.param esr_ohm=1
+.param c_dom=1n
+.param gm_dom=PLACEHOLDER_GM_DOM
+.param r_dom=PLACEHOLDER_R_DOM
+.param f_start=1
+.param f_stop=100Meg
+.param dec=10
+
+VREF vref_in 0 DC {vref_v}
+ITEST 0 vout DC 0 AC 1
+
+G_dom 0 n_dom vref_in vout {gm_dom}
+R_dom n_dom 0 {r_dom}
+C_dom n_dom 0 {c_dom}
+PLACEHOLDER_FP2_BLOCK
+E_int n_int 0 PLACEHOLDER_P2_NODE 0 1
+R_ol n_int vout {rout_ol_ohm}
+
+PLACEHOLDER_LOAD_BLOCK
+
+.ac dec {dec} {f_start} {f_stop}
+.control
+run
+set wr_singlescale
+wrdata refbuf_zout.raw frequency vdb(vout) vp(vout)
+.endc
+
+.end

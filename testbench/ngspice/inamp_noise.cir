@@ -1,0 +1,77 @@
+* 3-Opamp Instrumentation Amplifier / PGA dual-stage noise — ngspice .noise + AC.
+*
+* Native thermal noise resistors RN_IN (Stage-1 input) and RN_OUT (Stage-2 input)
+* plus optional uncorrelated input current-noise sources (when rsource_ohm > 0).
+* All helper resistors use noisy=0; 1/f flicker terms are RSS-merged with native
+* .noise white output in ngspice_engine.py.
+
+.temp 26.85
+
+.param rf_ohm=24.7k
+.param gain_err_mult=1
+.param c_dom=1n
+.param gm1=PLACEHOLDER_GM1
+.param r_p1=PLACEHOLDER_R_P1
+.param rn_in_white=PLACEHOLDER_RN_IN
+.param rn_out_white=PLACEHOLDER_RN_OUT
+.param g_in_curr=PLACEHOLDER_G_IN_CURR
+.param rout_ohm=50
+.param cout_f=2p
+.param f_start=1
+.param f_stop=100Meg
+.param dec=10
+
+VREF ref 0 DC 0
+VAC src_p 0 DC 0 AC 1
+VS_N src_n 0 DC 0
+
+PLACEHOLDER_INPUT_BLOCK_NOISELESS
+
+* Isolated white voltage-noise resistors (T = 300 K, 4*k*T = 1.6567788e-20)
+RN_IN n_noi_in 0 {rn_in_white}
+RN_OUT n_noi_out 0 {rn_out_white}
+
+* Uncorrelated input current-noise sources (1 ohm thermal resistors scaled by g_in_curr)
+RN_IP n_in_p 0 1
+RN_INP n_in_n 0 1
+G_IN_P inp 0 n_in_p 0 {g_in_curr}
+G_IN_N inn 0 n_in_n 0 {g_in_curr}
+
+* Stage 1
+E_vn_in inp_eff inp n_noi_in 0 1
+G_a1 0 n_a1_dom inp_eff rg1 {gm1}
+R_a1 n_a1_dom 0 {r_p1} noisy=0
+C_a1 n_a1_dom 0 {c_dom}
+E_a1 n_a1 0 n_a1_dom 0 1
+
+G_a2 0 n_a2_dom inn rg2 {gm1}
+R_a2 n_a2_dom 0 {r_p1} noisy=0
+C_a2 n_a2_dom 0 {c_dom}
+E_a2 n_a2 0 n_a2_dom 0 1
+
+RF1 n_a1 rg1 {rf_ohm} noisy=0
+RF2 n_a2 rg2 {rf_ohm} noisy=0
+PLACEHOLDER_RG_BLOCK_NOISELESS
+
+* Stage 2 (output-stage noise injected after Stage-1 gain)
+E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
+E_s2_ref n_s2_r n_s2_d ref 0 1
+E_vn_out n_s2_in n_s2_r n_noi_out 0 1
+PLACEHOLDER_S2_POLE_BLOCK_NOISELESS
+E_out out 0 PLACEHOLDER_S2_OUT 0 1
+ROUT out 0 {rout_ohm} noisy=0
+COUT out 0 {cout_f}
+
+.ac dec {dec} {f_start} {f_stop}
+.noise V(out) VAC dec {dec} {f_start} {f_stop}
+.control
+run
+setplot noise1
+set wr_singlescale
+wrdata inamp_noise.raw frequency onoise_spectrum inoise_spectrum
+setplot ac1
+set wr_singlescale
+wrdata inamp_noise_ac.raw frequency vdb(out) vp(out)
+.endc
+
+.end

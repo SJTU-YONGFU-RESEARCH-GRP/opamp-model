@@ -1,7 +1,7 @@
 # AC open-loop bench
 
 - **Engine:** Python behavioral model (`python`)
-- **Generated:** 2026-12-23 14:16:36 UTC
+- **Generated:** 2026-12-25 11:47:08 UTC
 - **Noise model:** enabled
 
 ### Macromodel parameters

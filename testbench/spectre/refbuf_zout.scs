@@ -1,0 +1,45 @@
+// Reference Buffer closed-loop Zout(f) — Cadence Spectre + configurable_refbuf.va.
+//
+// Injects unit AC current ITEST=1 A into vout; |V(vout)| = |Zout_cl(f)| in ohms.
+// Captures inductive closed-loop output impedance peaking against Cload + ESR.
+
+simulator lang=spectre
+
+ahdl_include "./veriloga/configurable_refbuf.va"
+
+parameters vdd_v=5.0
+parameters vss_v=0.0
+parameters vref_v=2.5
+parameters a0_db=80
+parameters gbw_hz=10Meg
+parameters fp2_hz=0
+parameters rout_ol_ohm=50
+parameters cload_f=100n
+parameters esr_ohm=1
+parameters vos_v=0
+parameters vos_tc_v_per_c=0
+parameters enable_temp_drift=0
+parameters tnom_c=25
+parameters temp_c=25
+parameters f_start=1
+parameters f_stop=100Meg
+parameters dec=10
+
+opts options temp=temp_c
+
+VDD (vdd 0) vsource dc=vdd_v
+VSS (vss 0) vsource dc=vss_v
+VREF (vref_in 0) vsource dc=vref_v type=dc
+ITEST (0 vout) isource dc=0 type=dc mag=1 phase=0
+
+XBUF (vref_in vout vdd vss) configurable_refbuf \
+    A0_DB=a0_db GBW_HZ=gbw_hz FP2_HZ=fp2_hz ROUT_OL_OHM=rout_ol_ohm \
+    CLOAD_F=cload_f ESR_OHM=esr_ohm ENABLE_INTERNAL_LOAD=0 \
+    VOS_V=vos_v VOS_TC_V_PER_C=vos_tc_v_per_c \
+    ENABLE_TEMP_DRIFT=enable_temp_drift TNOM_C=tnom_c \
+    PSRR_DB=0 ENABLE_NOISE=0
+
+PLACEHOLDER_LOAD_BLOCK
+
+save vout
+ac ac start=f_start stop=f_stop dec=dec annotate=status

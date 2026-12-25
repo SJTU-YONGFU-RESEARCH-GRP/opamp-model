@@ -1,7 +1,7 @@
 # STB / loop-gain bench
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:18:02 UTC
+- **Generated:** 2026-12-25 11:49:26 UTC
 - **Feedback factor β:** 1
 
 ### Macromodel parameters
@@ -44,7 +44,7 @@
 | `gbw_hz` | 10 M | Hz | reported |
 | `phase_margin_deg` | 90.0057 | deg | reported |
 | `gain_margin_db` | — | dB | reported |
-| `peak_db` | 0.00957389 | dB | reported |
+| `peak_db` | 0.0095591 | dB | reported |
 | `peak_freq_hz` | 1 M | Hz | reported |
 
 ### Impedance

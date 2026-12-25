@@ -1,0 +1,62 @@
+* 3-Opamp Instrumentation Amplifier / PGA differential AC — ngspice macromodel.
+*
+* Gain G = 1 + 2*RF/RG (AD620 style), gain error & temp drift, Stage-1 & Stage-2 poles,
+* differential & mismatched common-mode input impedance.
+
+.param rf_ohm=24.7k
+.param gain_err_mult=1
+.param c_dom=1n
+.param gm1=PLACEHOLDER_GM1
+.param r_p1=PLACEHOLDER_R_P1
+.param cmrr_g1_inv=PLACEHOLDER_CMRR_G1_INV
+.param cmrr_max_inv=PLACEHOLDER_CMRR_MAX_INV
+.param rout_ohm=50
+.param cout_f=2p
+.param f_start=1
+.param f_stop=100Meg
+.param dec=10
+
+VREF ref 0 DC 0
+VS_P src_p 0 DC 0 AC 0.5
+VS_N src_n 0 DC 0 AC -0.5
+
+PLACEHOLDER_INPUT_BLOCK
+
+* Common-mode average and lead-lag CMRR filter
+E_cm1 n_cm_mid 0 inp 0 0.5
+E_cm2 n_cm_in n_cm_mid inn 0 0.5
+PLACEHOLDER_CMRR_FILTER_BLOCK
+
+* Stage 1: dual non-inverting op-amps A1 & A2 with RF feedback and RG across rg1/rg2
+E_a1_in inp_eff inp n_cmfilt 0 {cmrr_max_inv}
+G_a1 0 n_a1_dom inp_eff rg1 {gm1}
+R_a1 n_a1_dom 0 {r_p1}
+C_a1 n_a1_dom 0 {c_dom}
+E_a1 n_a1 0 n_a1_dom 0 1
+
+G_a2 0 n_a2_dom inn rg2 {gm1}
+R_a2 n_a2_dom 0 {r_p1}
+C_a2 n_a2_dom 0 {c_dom}
+E_a2 n_a2 0 n_a2_dom 0 1
+
+RF1 n_a1 rg1 {rf_ohm}
+RF2 n_a2 rg2 {rf_ohm}
+PLACEHOLDER_RG_BLOCK
+
+* Stage 2: unity-gain difference amplifier with ref pin, gain error, CMRR & pole
+E_s2_diff n_s2_d 0 n_a1 n_a2 {gain_err_mult}
+E_s2_cm n_s2_c n_s2_d n_cmfilt 0 {cmrr_g1_inv}
+E_s2_ref n_s2_in n_s2_c ref 0 1
+PLACEHOLDER_S2_POLE_BLOCK
+E_out out 0 PLACEHOLDER_S2_OUT 0 1
+ROUT out 0 {rout_ohm}
+COUT out 0 {cout_f}
+
+.ac dec {dec} {f_start} {f_stop}
+.control
+run
+set wr_singlescale
+wrdata inamp_ac_bode.raw frequency vdb(out) vp(out)
+.endc
+
+.end

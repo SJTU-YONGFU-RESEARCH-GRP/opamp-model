@@ -23,6 +23,8 @@ TRAN_SCRIPTS=(
 OPTIONAL_BENCH_SCRIPTS=(
     run_tia_ac.py
     run_gm_ac.py
+    run_refbuf.py
+    run_inamp.py
 )
 
 usage() {

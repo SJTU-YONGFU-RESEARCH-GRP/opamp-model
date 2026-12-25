@@ -1,7 +1,7 @@
 # AC compensation / gain peaking
 
 - **Engine:** Cadence Spectre (`spectre`)
-- **Generated:** 2026-12-23 14:18:34 UTC
+- **Generated:** 2026-12-25 11:50:21 UTC
 - **Metric:** `peak_db` — max excess gain over ideal single-pole rolloff in [0.1×GBW, 1e+01×GBW]
 
 ### Macromodel parameters

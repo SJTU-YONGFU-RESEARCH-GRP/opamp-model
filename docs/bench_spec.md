@@ -4,7 +4,7 @@ Self-contained bench definitions for **opamp-model**. Metric names and default s
 
 ## Multi-engine rule
 
-Each engine (**python**, **ngspice**, **spectre**) runs its **own** implementation of the macromodel in [MODEL.md](MODEL.md). No engine is “golden”; reported metrics come from that engine’s simulation and extractor. `compare_engines.py` checks cross-engine spread across 14 tolerance-checked metrics (with parity **n/a** only when an engine falls back to a source in `PARITY_SKIP_SOURCES`) and displays an optional reference column from `golden_metrics.yaml` (transistor-level reference only).
+Each engine (**python**, **ngspice**, **spectre**) runs its **own** implementation of the macromodel in [MODEL.md](MODEL.md). No engine is “golden”; reported metrics come from that engine’s simulation and extractor. `compare_engines.py` checks cross-engine spread across 25 tolerance-checked metrics (14 op-amp/TIA/Gm + 5 Reference Buffer + 6 InAmp/PGA, with parity **n/a** only when an engine falls back to a source in `PARITY_SKIP_SOURCES`) and displays an optional reference column from `golden_metrics.yaml` (transistor-level reference only).
 
 ## Default frequency sweep (AC / STB / noise / PSRR / TIA / Gm)
 
@@ -32,8 +32,10 @@ Both ngspice and Spectre netlists receive ``f_start``, ``f_stop``, and ``dec`` f
 | THD | `run_thd.py` | Full | `thd_open_loop.cir` (`ngspice_tran_wrdata`) | `thd_open_loop.scs` + VA (`spectre_tran_psf`) |
 | TIA AC | `run_tia_ac.py` | Full | `run_tia_ac.cir` (`ngspice_wrdata`) | `run_tia_ac.scs` + `configurable_tia.va` (PSF) |
 | Gm AC | `run_gm_ac.py` | Full | `run_gm_ac.cir` (`ngspice_wrdata`) | `run_gm_ac.scs` + `configurable_gm.va` (PSF) |
+| Reference Buffer | `run_refbuf.py` | Full | `refbuf_zout.cir`, `refbuf_kickback.cir` (`wrdata`) | `refbuf_zout.scs`, `refbuf_kickback.scs` + `configurable_refbuf.va` (PSF) |
+| InAmp / PGA | `run_inamp.py` | Full | `inamp_{ac,cmrr,noise,gain_switch}.cir` (`wrdata` + `.noise`) | `inamp_{ac,cmrr,noise,gain_switch}.scs` + `configurable_inamp.va` (PSF) |
 
-Batch runner ``scripts/run_all_simulations.sh`` invokes all nine benches for all available engines (`python`, `ngspice`, `spectre`), aggregates `REPORT.md` per engine, and runs `scripts/compare_engines.py`.
+Batch runner ``scripts/run_all_simulations.sh`` invokes all eleven benches for all available engines (`python`, `ngspice`, `spectre`), aggregates `REPORT.md` per engine, and runs `scripts/compare_engines.py`.
 
 ## Benches
 
@@ -147,6 +149,31 @@ Disabled when ``--ideal`` or ``nl_a2`` / ``nl_a3`` are zero.
 
 **Netlists:** ``testbench/ngspice/run_gm_ac.cir``, ``testbench/spectre/run_gm_ac.scs`` (with ``veriloga/configurable_gm.va``).
 
+### Reference Buffer (`run_refbuf.py`)
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `zout_dc_ohm` / `zout_peak_ohm` / `zout_peak_freq_hz` | Closed-loop `Zout(f)` DC resistance and inductive peak under `Cload`/`ESR` | Ω / Hz |
+| `droop_peak_v` | Peak reference droop during SAR capacitive-DAC kickback charge injection (or load step) | V |
+| `settling_time_s` | Recovery time into `±0.5 LSB @ 16-bit` (configurable N-bit) error band | s |
+
+**Artifacts:** ``refbuf_zout.csv``, ``refbuf_kickback.csv``, ``refbuf_zout.svg``, ``refbuf_zout_phase.svg``, ``refbuf_kickback.svg``, ``REFBUF_REPORT.md``.
+
+**Netlists:** ``testbench/ngspice/refbuf_{zout,kickback}.cir``, ``testbench/spectre/refbuf_{zout,kickback}.scs`` (with ``veriloga/configurable_refbuf.va``).
+
+### Instrumentation Amplifier / PGA (`run_inamp.py`)
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `gain_dc_v_per_v` / `gain_dc_db` / `bandwidth_hz` | Closed-loop differential gain `G = 1 + 2*RF/RG` (or `GAIN_CODE`), gain error/drift, and −3 dB BW | V/V, dB, Hz |
+| `cmrr_dc_db` / `cmrr_hf_db` | Gain- and frequency-dependent CMRR (plus input-impedance mismatch effect) | dB |
+| `en_rti_1khz_v_per_sqrt_hz` / `integrated_noise_rms_v` | Dual-stage input + output voltage and current noise | V/√Hz, V |
+| `switch_settling_time_s` | PGA gain-switch transient settling time (`0.01%`) | s |
+
+**Artifacts:** ``inamp_ac_bode.csv``, ``inamp_cmrr.csv``, ``inamp_noise.csv``, ``inamp_gain_switch.csv``, ``inamp_ac_bode.svg``, ``inamp_ac_bode_phase.svg``, ``inamp_cmrr.svg``, ``inamp_noise.svg``, ``inamp_gain_switch.svg``, ``INAMP_REPORT.md``.
+
+**Netlists:** ``testbench/ngspice/inamp_{ac,cmrr,noise,gain_switch}.cir``, ``testbench/spectre/inamp_{ac,cmrr,noise,gain_switch}.scs`` (with ``veriloga/configurable_inamp.va``).
+
 ### AC compensation / gain peaking (`run_ac_comp.py`)
 
 Reuses the open-loop AC simulation from `run_ac.py` (same engines). Near GBW, reports **`peak_db`**: maximum excess gain (dB) over an ideal single-pole rolloff in `[0.1×GBW, 10×GBW]`, plus **`peak_freq_hz`**.
@@ -165,7 +192,7 @@ Each engine directory ``outputs/<engine>/`` accumulates:
 | File | Content |
 | --- | --- |
 | `opamp_metrics.json` | Scalar metrics by section (merged across benches) |
-| `AC_REPORT.md`, `STB_REPORT.md`, `NOISE_REPORT.md`, `PSRR_REPORT.md`, `AC_COMP_REPORT.md`, `SLEW_REPORT.md`, `THD_REPORT.md`, `TIA_REPORT.md`, `GM_AC_REPORT.md` | Per-bench Markdown + embedded SVGs |
+| `AC_REPORT.md`, `STB_REPORT.md`, `NOISE_REPORT.md`, `PSRR_REPORT.md`, `AC_COMP_REPORT.md`, `SLEW_REPORT.md`, `THD_REPORT.md`, `TIA_REPORT.md`, `GM_AC_REPORT.md`, `REFBUF_REPORT.md`, `INAMP_REPORT.md` | Per-bench Markdown + embedded SVGs |
 | `REPORT.md` | Index of bench reports and standalone SVG gallery |
 | `logs/` | Simulation logs, rendered netlists, Verilog-A copies (gitignored) |
 
@@ -181,4 +208,4 @@ Historical net names used only in docs and golden targets:
 | `/VSS` | Negative supply / ground |
 | `/IPRB0` | STB injection probe |
 
-Behavioral models use abstract ports `inp`, `inn`, `out`, `vdd`, `vss` (plus `iin` on `configurable_tia.va` and `iout` on `configurable_gm.va`).
+Behavioral models use abstract ports `inp`, `inn`, `out`, `vdd`, `vss` (plus `iin` on `configurable_tia.va`, `iout` on `configurable_gm.va`, `vref_in`/`vout` on `configurable_refbuf.va`, and `inp`/`inn`/`ref`/`rg1`/`rg2`/`out` on `configurable_inamp.va`).

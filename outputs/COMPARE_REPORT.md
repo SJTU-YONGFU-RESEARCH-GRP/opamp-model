@@ -20,6 +20,17 @@ Peer spread across simulation modules (`python`, `ngspice`, `spectre`). Relative
 | gm (DC) | 0.001 | 0.001 | 0.001 | — | 4.935e-10% | 2% | ok |
 | Gm gain (DC) | 60 | 60 | 60 | — | 4.286e-11 dB | — | — |
 | Gm BW (−3 dB) | 317.566 k | 317.566 k | 317.566 k | — | 1.065e-07% | 2% | ok |
+| RefBuf Zout (DC) | 0.0049995 | 0.0049995 | 0.0049995 | — | 1.824e-07% | 2% | ok |
+| RefBuf Zout (peak) | 6.32542 | 6.32542 | 6.32542 | — | 2.713e-07% | 2% | ok |
+| RefBuf Zout peak f | 501.187 k | 501.187 k | 501.187 k | — | 7.437e-08% | 2% | ok |
+| RefBuf kickback droop | 0.0011396 | 0.00113964 | 0.0011435 | — | 0.3415% | 2% | ok |
+| RefBuf settle (16b) | 2.81453e-06 | 2.81458e-06 | 2.8139e-06 | — | 0.02414% | 2% | ok |
+| InAmp Gain (DC) | 19.9991 | 19.9991 | 19.9991 | — | 4.554e-08 dB | 0.1 dB | ok |
+| InAmp BW (−3 dB) | 960.899 k | 960.899 k | 960.899 k | — | 3.119e-07% | 2% | ok |
+| InAmp CMRR (DC) | 99.9991 | 99.9991 | 99.9991 | — | 1.289e-06 dB | 1 dB | ok |
+| InAmp CMRR (HF) | 59.9555 | 59.9555 | 59.9555 | — | 1.41e-08 dB | 1 dB | ok |
+| InAmp Noise RMS | 0.000219696 | 0.000219696 | 0.000219696 | — | 1.743e-05% | 2% | ok |
+| InAmp gain-switch t | 1.46812e-05 | 1.46778e-05 | 1.46762e-05 | — | 0.03366% | 2% | ok |
 
 ## Tolerance limits
 
@@ -37,5 +48,16 @@ Peer spread across simulation modules (`python`, `ngspice`, `spectre`). Relative
 - **TIA BW (−3 dB):** 2%
 - **gm (DC):** 2%
 - **Gm BW (−3 dB):** 2%
+- **RefBuf Zout (DC):** 2%
+- **RefBuf Zout (peak):** 2%
+- **RefBuf Zout peak f:** 2%
+- **RefBuf kickback droop:** 2%
+- **RefBuf settle (16b):** 2%
+- **InAmp Gain (DC):** 0.1 dB
+- **InAmp BW (−3 dB):** 2%
+- **InAmp CMRR (DC):** 1 dB
+- **InAmp CMRR (HF):** 1 dB
+- **InAmp Noise RMS:** 2%
+- **InAmp gain-switch t:** 2%
 
 All checked spreads are within peer-engine limits (default 2% between modules where applicable).

@@ -1,7 +1,7 @@
 # opamp-model — Cadence Spectre
 
 - **Engine:** `spectre`
-- **Generated:** 2026-12-23 14:19:34 UTC
+- **Generated:** 2026-12-25 11:52:39 UTC
 - **Output directory:** `spectre/`
 
 ## Bench reports
@@ -15,6 +15,8 @@
 - [THD](THD_REPORT.md)
 - [TIA AC](TIA_REPORT.md)
 - [Gm AC](GM_AC_REPORT.md)
+- [Reference Buffer (Zout + Kickback)](REFBUF_REPORT.md)
+- [Instrumentation Amplifier / PGA](INAMP_REPORT.md)
 
 ## Figures
 
@@ -110,6 +112,38 @@
 
 *Gm transconductance vs frequency*
 
+![Reference Buffer closed-loop Zout(f)](refbuf_zout.svg)
+
+*Reference Buffer closed-loop Zout(f)*
+
+![Reference Buffer Zout(f) phase](refbuf_zout_phase.svg)
+
+*Reference Buffer Zout(f) phase*
+
+![Reference Buffer SAR kickback recovery](refbuf_kickback.svg)
+
+*Reference Buffer SAR kickback recovery*
+
+![InAmp closed-loop differential Bode (gain)](inamp_ac_bode.svg)
+
+*InAmp closed-loop differential Bode (gain)*
+
+![InAmp closed-loop differential Bode (phase)](inamp_ac_bode_phase.svg)
+
+*InAmp closed-loop differential Bode (phase)*
+
+![InAmp CMRR vs frequency & gain](inamp_cmrr.svg)
+
+*InAmp CMRR vs frequency & gain*
+
+![InAmp dual-stage RTI noise spectrum](inamp_noise.svg)
+
+*InAmp dual-stage RTI noise spectrum*
+
+![InAmp / PGA gain-switch settling transient](inamp_gain_switch.svg)
+
+*InAmp / PGA gain-switch settling transient*
+
 ## Cross-engine comparison
 
 Peer spread across simulation modules is summarized in [COMPARE_REPORT.md](../COMPARE_REPORT.md) (default **2%** relative tolerance between modules where applicable).
@@ -173,6 +207,25 @@ Gm
   rout_ohm: 1e+06 ohm  [reported] (spectre_psf)
   gain_db: 60 dB  [reported] (spectre_psf)
   bandwidth_hz: 317566 Hz  [reported] (spectre_psf)
+
+RefBuf
+  zout_dc_ohm: 0.0049995 ohm  [reported] (spectre_psf)
+  zout_peak_ohm: 6.32542 ohm  [reported] (spectre_psf)
+  zout_peak_freq_hz: 501187 Hz  [reported] (spectre_psf)
+  peaking_db: 16.1924 dB  [reported] (spectre_psf)
+  droop_peak_v: 0.0011435 V  [reported] (spectre_tran_psf)
+  settling_time_s: 2.8139e-06 s  [reported] (spectre_tran_psf)
+  lsb_error_band_v: 1.90735e-05 V  [param] (RefBufConfig)
+
+InAmp / PGA
+  gain_dc_v_per_v: 9.999 V/V  [reported] (spectre_psf)
+  gain_dc_db: 19.9991 dB  [reported] (spectre_psf)
+  bandwidth_hz: 960899 Hz  [reported] (spectre_psf)
+  cmrr_dc_db: 99.9991 dB  [reported] (spectre_psf)
+  cmrr_hf_db: 59.9555 dB  [reported] (spectre_psf)
+  en_rti_1khz_v_per_sqrt_hz: 1.14591e-08 V/sqrt(Hz)  [reported] (spectre_noise_psf)
+  integrated_noise_rms_v: 0.000219696 V  [reported] (spectre_noise_psf)
+  switch_settling_time_s: 1.46762e-05 s  [reported] (spectre_tran_psf)
 ```
 
 ## Data files
@@ -191,4 +244,10 @@ Gm
 | `thd_waveform.csv` | THD sine waveform |
 | `tia_zt.csv` | TIA transimpedance data |
 | `gm_ac_bode.csv` | Gm AC Bode & gm data |
+| `refbuf_zout.csv` | Reference Buffer Zout(f) data |
+| `refbuf_kickback.csv` | Reference Buffer SAR kickback waveform |
+| `inamp_ac_bode.csv` | InAmp differential AC Bode data |
+| `inamp_cmrr.csv` | InAmp CMRR vs frequency data |
+| `inamp_noise.csv` | InAmp dual-stage noise spectrum |
+| `inamp_gain_switch.csv` | InAmp / PGA gain-switch transient |
 | `logs/` | Simulation logs |
